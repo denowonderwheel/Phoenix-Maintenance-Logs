@@ -725,6 +725,29 @@
     border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer;
   }
   .ath-head .ath-x { font-size: 16px; padding: 4px 10px; }
+  .ath-title > div { min-width: 0; }
+  .ath-head .ath-spend {
+    display: block; max-width: 100%; margin-top: 2px; padding: 0; background: none; border: 0; border-radius: 0;
+    color: rgba(255,255,255,0.88); font: inherit; font-size: 11px; text-align: left; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-decoration: underline dotted rgba(255,255,255,0.5); text-underline-offset: 2px;
+  }
+  .ath-head .ath-spend[hidden] { display: none; }
+  .ath-head .ath-spend.warn { color: #FFD27A; }
+  .ath-head .ath-spend.over { color: #FFB4B4; }
+  .ath-sp-fig { font-size: 26px; font-weight: 700; color: var(--text); line-height: 1.15; margin: 2px 0 8px; }
+  .ath-sp-fig small { font-size: 13px; font-weight: 400; color: #555; }
+  .ath-meter { height: 10px; border-radius: 999px; background: #DCE3EE; overflow: hidden; }
+  .ath-meter i { display: block; height: 100%; border-radius: 999px; background: var(--navy); }
+  .ath-meter.warn { background: #FBE7C2; } .ath-meter.warn i { background: #B26A00; }
+  .ath-meter.over { background: #F9DADA; } .ath-meter.over i { background: var(--red); }
+  .ath-sp-state { font-size: 12.5px; color: #333; margin-top: 6px; }
+  .ath-sp-h { font-size: 12px; font-weight: 700; color: var(--navy); margin: 12px 0 2px; }
+  .ath-sp-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .ath-sp-t th { text-align: left; font-size: 11px; font-weight: 600; color: #666; padding: 4px 0; border-bottom: 1px solid #e3e6ea; }
+  .ath-sp-t td { padding: 4px 0; border-bottom: 1px solid #f0f2f5; }
+  .ath-sp-t .n { text-align: right; font-variant-numeric: tabular-nums; padding-left: 10px; white-space: nowrap; }
+  .ath-cost { font-size: 11.5px; color: #777; margin-top: 6px; }
   .ath-log { flex: 1; overflow-y: auto; padding: 12px; background: #f6f7f9; -webkit-overflow-scrolling: touch; }
   .ath-msg { max-width: 92%; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; line-height: 1.45; word-wrap: break-word; }
   .ath-me { margin-left: auto; background: var(--navy); color: #fff; border-bottom-right-radius: 4px; width: fit-content; }
@@ -1848,7 +1871,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
-          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see her estimated spending for the month at the top of her panel (tap it for who asked what, and when). She stops taking new questions once the month's spending reaches the limit (for everyone together; $100 to start, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -3666,6 +3689,10 @@ const Athena = {
   _speaking: false,
   _voice: null,
   _unlocked: false,
+  _spend: null,        // this month's spending (supervisors and admins), from the server
+  _spendAt: 0,
+  _spendWarned: false,
+  _qCost: 0,           // what the question being answered has cost so far
 
   /* ---------- panel ---------- */
   open() {
@@ -3675,6 +3702,7 @@ const Athena = {
     document.body.classList.add("ath-on");
     this._init();
     if (!this.messages.length && !document.querySelector("#ath-log .ath-msg")) this._welcome();
+    this._loadSpend();
     setTimeout(() => document.getElementById("ath-text")?.focus({ preventScroll: true }), 50);
   },
   close() {
@@ -3947,6 +3975,89 @@ const Athena = {
   },
   _note(text) { this._add("ath-note", this._esc(text)); },
 
+  /* ---------- spending (supervisors and admins): an estimate kept by the server ---------- */
+  _money(x) {
+    x = Number(x) || 0;
+    if (x > 0 && x < 0.005) return "under $0.01";
+    return "$" + (Number.isInteger(x) ? x.toLocaleString("en-US") : x.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  },
+  _spendLevel(s) {
+    if (!s || !s.cap) return "";
+    const f = s.usd / s.cap;
+    return f >= 1 ? "over" : f >= 0.8 ? "warn" : "";
+  },
+  async _loadSpend(force = false) {
+    if (!ATHENA_URL || !Auth.canEdit()) { this._renderSpend(); return null; }
+    if (!force && this._spend && Date.now() - this._spendAt < 60000) { this._renderSpend(); return this._spend; }
+    try {
+      const user = auth.currentUser;
+      if (!user) return null;
+      const r = await fetch(ATHENA_URL.replace(/\/$/, "") + "/usage", { headers: { authorization: "Bearer " + await user.getIdToken() }, cache: "no-store" });
+      if (!r.ok) return null;
+      this._spend = await r.json();
+      this._spendAt = Date.now();
+    } catch (_) { return null; }
+    this._renderSpend();
+    return this._spend;
+  },
+  /** The server's running total, sent with each step (supervisors and admins only). */
+  _onSpend(sp) {
+    this._qCost += Number(sp.cost) || 0;
+    this._spend = Object.assign(this._spend || {}, { usd: sp.usd, cap: sp.cap, questions: sp.questions, resets: sp.resets });
+    this._renderSpend();
+  },
+  _renderSpend() {
+    const el = document.getElementById("ath-spend");
+    if (!el) return;
+    const s = this._spend;
+    if (!s || !Auth.canEdit()) { el.hidden = true; return; }
+    const lvl = this._spendLevel(s);
+    el.hidden = false;
+    el.className = "ath-spend " + lvl;
+    el.textContent = (lvl === "over" ? "⛔ Limit reached · " : (lvl === "warn" ? "⚠ " : "") + "This month ") + `~${this._money(s.usd)}${s.cap ? " of " + this._money(s.cap) : ""}`;
+    el.title = "Athena's estimated spending this month. Tap for details.";
+    if (lvl && !this._spendWarned) {
+      this._spendWarned = true;
+      this._note(lvl === "over"
+        ? `Athena has reached this month's ${this._money(s.cap)} limit, so she won't take new questions until ${s.resets}.`
+        : `Heads up: Athena has used about ${this._money(s.usd)} of this month's ${this._money(s.cap)} limit.`);
+    }
+  },
+  async showSpend() {
+    const card = this._add("ath-msg ath-bot", `<div class="ath-who">Athena's spending</div><div class="ath-body"><span class="ath-dots"><i></i><i></i><i></i></span></div>`);
+    card.scrollIntoView({ block: "end", behavior: "smooth" });
+    const s = await this._loadSpend(true);
+    const body = card.querySelector(".ath-body");
+    body.innerHTML = s && s.start ? this._spendHtml(s) : `<div class="ath-warn">Couldn't load the spending just now. Try again in a minute.</div>`;
+    card.scrollIntoView({ block: "start", behavior: "smooth" });
+  },
+  _spendHtml(s) {
+    const esc = (x) => this._esc(x), m = (x) => this._money(x);
+    const day = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const before = (iso) => new Date(new Date(iso).getTime() - 86400000).toISOString();
+    const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+    const lvl = this._spendLevel(s);
+    const pct = s.cap ? Math.min(100, s.usd / s.cap * 100) : 0;
+    let h = `<div class="ath-sp-fig">~${m(s.usd)} <small>${s.cap ? `of the ${m(s.cap)} monthly limit` : "this month (no limit set)"}</small></div>`;
+    if (s.cap) h += `<div class="ath-meter ${lvl}" role="meter" aria-valuemin="0" aria-valuemax="${s.cap}" aria-valuenow="${(+s.usd).toFixed(2)}" aria-label="Spent this month, out of the limit" title="~${m(s.usd)} of ${m(s.cap)} (${Math.round(pct)}%)"><i style="width:${pct.toFixed(1)}%"></i></div>`;
+    h += `<div class="ath-sp-state">${lvl === "over" ? `⛔ <b>Limit reached.</b> Athena takes no new questions until ${esc(s.resets)}.`
+      : lvl === "warn" ? `⚠ <b>${Math.round(pct)}% of the limit used.</b> It resets on ${esc(s.resets)}.`
+      : s.cap ? `${pct > 0 && pct < 1 ? "Under 1%" : Math.round(pct) + "%"} used · resets on ${esc(s.resets)}` : `Resets on ${esc(s.resets)}`}</div>`;
+    h += `<div class="ath-fine">${day(s.start)} – ${day(before(s.end))} · ${plural(s.questions, "question")}${s.questions ? ` · about ${m(s.usd / s.questions)} each` : ""}${s.searches ? ` · ${s.searches} web search${s.searches === 1 ? "" : "es"}` : ""}</div>`;
+    if (s.trackers > 1) h += `<div class="ath-fine">This tracker: ~${m(s.tracker.usd)} (${plural(s.tracker.questions, "question")}). The limit covers the live tracker and the demo together.</div>`;
+    const table = (head, rows) => `<table class="ath-sp-t"><thead><tr><th>${head}</th><th class="n">Questions</th><th class="n">Cost</th></tr></thead><tbody>${rows}</tbody></table>`;
+    if (s.users && s.users.length) {
+      h += `<div class="ath-sp-h">By person</div>` + table("Name", s.users.map(u => `<tr><td>${esc(u.name)}</td><td class="n">${u.questions}</td><td class="n">~${m(u.usd)}</td></tr>`).join(""));
+    }
+    const days = (s.days || []).slice(-7).reverse();
+    if (days.length) {
+      h += `<div class="ath-sp-h">Recent days</div>` + table("Day", days.map(d => `<tr><td>${new Date(d.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}</td><td class="n">${d.questions}</td><td class="n">~${m(d.usd)}</td></tr>`).join(""));
+    }
+    if (s.previous) h += `<div class="ath-sp-h">Last month</div><div>~${m(s.previous.usd)} · ${plural(s.previous.questions, "question")} <span class="ath-fine">(${day(s.previous.start)} – ${day(before(s.previous.end))})</span></div>`;
+    h += `<div class="ath-fine">An estimate from the amount of text Claude reports for each answer, at current prices. The exact bill is in the Claude Console (Usage and Cost).${Auth.isAdmin() ? " To change the limit: Railway → athena → Variables → ATHENA_MONTHLY_CAP_USD." : ""}</div>`;
+    return h;
+  },
+
   _docList() {
     const man = ManualSearch.manifest;
     if (!man || !(man.docs || []).length) return "The ride's documents haven't been indexed yet, so search_manuals can't find anything until an admin builds the index.";
@@ -3977,6 +4088,7 @@ const Athena = {
     this.stopSpeaking();
     this.busy = true;
     this._views = 0;
+    this._qCost = 0;
     this._setState("busy");
     document.getElementById("athena").classList.add("busy");
     this._add("ath-msg ath-me", this._esc(question));
@@ -4059,6 +4171,9 @@ const Athena = {
       if (!answered) {
         body.innerHTML = `<div class="ath-warn">This is taking too many steps. Try a narrower question, or name the part, section or fault.</div>`;
       }
+      if (this._qCost > 0 && Auth.canEdit()) {
+        body.insertAdjacentHTML("beforeend", `<div class="ath-cost">≈ ${this._money(this._qCost)} for this question</div>`);
+      }
     } catch (e) {
       if (e && e.name === "AbortError") {
         body.innerHTML = `<div class="ath-fine">Stopped.</div>`;
@@ -4114,6 +4229,7 @@ const Athena = {
       let j = {};
       try { j = await res.json(); } catch (_) {}
       if (res.status === 401 && !retried) return this._step(onEvent, true);
+      if (j.code === "cap") this._loadSpend(true);
       throw new Error(j.message || `Athena had a problem (HTTP ${res.status}).`);
     }
     const reader = res.body.getReader();
@@ -4130,7 +4246,7 @@ const Athena = {
         let ev;
         try { ev = JSON.parse(line); } catch (_) { continue; }
         if (ev.t === "error") throw new Error(ev.message || "Athena had a problem.");
-        if (ev.t === "done") message = ev.message;
+        if (ev.t === "done") { message = ev.message; if (ev.spend) this._onSpend(ev.spend); }
         else onEvent(ev);
       }
       if (done) break;
@@ -9265,7 +9381,7 @@ document.addEventListener("DOMContentLoaded", () => {
 <button type="button" class="ath-fab no-print" id="ath-fab" onclick="Athena.open()" aria-label="Ask Athena" title="Ask Athena">🎙<span>Athena</span></button>
 <div id="athena" class="ath no-print" hidden role="dialog" aria-label="Athena, the maintenance assistant">
   <div class="ath-head">
-    <div class="ath-title"><span class="ath-logo" aria-hidden="true">A</span><div><b>Athena</b><small>Phoenix maintenance assistant</small></div></div>
+    <div class="ath-title"><span class="ath-logo" aria-hidden="true">A</span><div><b>Athena</b><small>Phoenix maintenance assistant</small><button type="button" class="ath-spend" id="ath-spend" hidden onclick="Athena.showSpend()"></button></div></div>
     <button type="button" class="ath-new" onclick="Athena.reset()" title="Start a new conversation">New</button>
     <button type="button" class="ath-x" onclick="Athena.close()" aria-label="Close">✕</button>
   </div>

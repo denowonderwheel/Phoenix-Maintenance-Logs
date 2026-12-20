@@ -25,6 +25,9 @@
  *   DAILY_REQUESTS_PER_USER  default 400 (one question is usually 3–10 requests)
  *   DAILY_REQUESTS_TOTAL     default 3000
  *   DAILY_PAGES_PER_USER     default 3000 page images
+ *   ATHENA_MONTHLY_CAP_USD   default 100 — Athena stops taking new questions once this month's
+ *                            estimated Claude spending (all trackers and users together) reaches it; 0 = no limit
+ *   ATHENA_MONTH_START_DAY   default 1 — the day of the month (1–28, UTC) the spending month starts
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -221,6 +224,200 @@ function count(who: Who) {
   total++;
 }
 
+/* ---------------- spending: an estimate from the token counts Claude reports ----------------
+   Kept per month for all trackers and users together, in the bucket at _athena/usage/<month start>.json.
+   The Claude Console (Usage, Cost) has the exact figures. */
+
+// US$ per million tokens: [input, output, cache read]. Cache writes cost 1.25× input (5 minutes)
+// or 2× input (1 hour). Rates from the Claude pricing page, December 2026.
+const PRICES: Record<string, [number, number, number]> = {
+  "claude-opus-5-5": [4, 20, 0.2],
+  "claude-opus-5": [5, 25, 0.5],
+  "claude-opus-4-8": [5, 25, 0.5],
+  "claude-opus-4-7": [5, 25, 0.5],
+  "claude-sonnet-5-5": [2, 10, 0.1],
+  "claude-sonnet-5": [2, 10, 0.2],
+  "claude-haiku-5-5": [0.1, 0.5, 0.01],
+};
+const PRICE_UNKNOWN: [number, number, number] = [5, 25, 0.5];   // a model not listed: the highest rates above
+const WEB_SEARCH_USD = 0.01;                                      // $10 per 1,000 searches
+const capRaw = Number(env("ATHENA_MONTHLY_CAP_USD", "100"));
+const CAP = Number.isFinite(capRaw) && capRaw >= 0 ? capRaw : 100;
+const CAP_GRACE = 2;   // a question already under way may finish, up to this much over the limit
+const START_DAY = Math.min(28, Math.max(1, Math.floor(Number(env("ATHENA_MONTH_START_DAY", "1"))) || 1));
+
+type Cost = { usd: number; searches: number; tokens: { input: number; cacheWrite: number; cacheRead: number; output: number } };
+type Tally = { usd: number; questions: number };
+type Ledger = {
+  period: string; start: string; end: string;
+  usd: number; calls: number; questions: number; searches: number;
+  tokens: Cost["tokens"];
+  days: Record<string, Tally>;
+  projects: Record<string, Tally>;
+  users: Record<string, Tally & { name: string; project: string }>;
+  updatedAt: string;
+};
+
+const num = (x: any) => Number(x) || 0;
+const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
+function priceOf(model: string): [number, number, number] {
+  if (PRICES[model]) return PRICES[model];
+  const k = Object.keys(PRICES).sort((a, b) => b.length - a.length).find(k => model.startsWith(k + "-"));
+  return k ? PRICES[k] : PRICE_UNKNOWN;
+}
+
+/** What one Claude response cost, from its usage (each attempt, when a fallback model was tried). */
+function costOf(message: any): Cost {
+  const u = message?.usage || {};
+  const tokens = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+  let usd = 0;
+  const part = (x: any, model: string) => {
+    const [pin, pout, pread] = priceOf(model);
+    const cc = x.cache_creation || {};
+    const w1h = num(cc.ephemeral_1h_input_tokens);
+    const w5m = cc.ephemeral_5m_input_tokens != null ? num(cc.ephemeral_5m_input_tokens) : Math.max(0, num(x.cache_creation_input_tokens) - w1h);
+    usd += (num(x.input_tokens) * pin + w5m * pin * 1.25 + w1h * pin * 2 + num(x.cache_read_input_tokens) * pread + num(x.output_tokens) * pout) / 1e6;
+    tokens.input += num(x.input_tokens);
+    tokens.cacheWrite += w5m + w1h;
+    tokens.cacheRead += num(x.cache_read_input_tokens);
+    tokens.output += num(x.output_tokens);
+  };
+  const its = Array.isArray(u.iterations) && u.iterations.length ? u.iterations : null;
+  if (its) for (const it of its) part(it, it.model || (it.type === "fallback_message" ? message.model : MODEL) || MODEL);
+  else part(u, message?.model || MODEL);
+  usd *= (u.speed === "fast" ? 2 : 1) * (u.inference_geo === "us" ? 1.1 : 1);
+  const searches = num(u.server_tool_use?.web_search_requests);
+  usd += searches * WEB_SEARCH_USD;
+  return { usd: round6(usd), searches, tokens };
+}
+
+/** The spending month that contains d: starts on START_DAY at midnight UTC. */
+function periodAt(d = new Date()) {
+  let y = d.getUTCFullYear(), m = d.getUTCMonth();
+  if (d.getUTCDate() < START_DAY) m--;
+  const start = new Date(Date.UTC(y, m, START_DAY));
+  const end = new Date(Date.UTC(y, m + 1, START_DAY));
+  return { key: start.toISOString().slice(0, 10), start, end };
+}
+type Period = ReturnType<typeof periodAt>;
+const ledgerPath = (key: string) => `_athena/usage/${key}.json`;
+const ledgers = new Map<string, Ledger>();
+const ledgerLoads = new Map<string, Promise<Ledger>>();
+const ledgerSaves = new Map<string, { running: boolean; again: boolean }>();
+
+function emptyLedger(p: Period): Ledger {
+  return { period: p.key, start: p.start.toISOString(), end: p.end.toISOString(), usd: 0, calls: 0, questions: 0, searches: 0,
+    tokens: { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }, days: {}, projects: {}, users: {}, updatedAt: "" };
+}
+
+/** This month's tally: read from the bucket once, then kept here. */
+async function getLedger(p: Period = periodAt()): Promise<Ledger> {
+  const have = ledgers.get(p.key);
+  if (have) return have;
+  let loading = ledgerLoads.get(p.key);
+  if (!loading) {
+    loading = (async () => {
+      let l = emptyLedger(p);
+      if (S3) {
+        try {
+          const stored = JSON.parse(await S3.file(ledgerPath(p.key)).text());
+          l = { ...l, ...stored, tokens: { ...l.tokens, ...(stored.tokens || {}) } };
+        } catch (e) {
+          if (!isMissing(e)) {
+            console.error("spending: couldn't read", ledgerPath(p.key) + ":", s3err(e));
+            throw new HttpError(503, "spend", "Couldn't check Athena's spending for this month — try again in a minute.");
+          }
+        }
+      }
+      ledgers.set(p.key, l);
+      return l;
+    })().finally(() => ledgerLoads.delete(p.key));
+    ledgerLoads.set(p.key, loading);
+  }
+  return loading;
+}
+
+/** Save a tally; saves of one month never overlap, and the last change always gets saved. */
+function saveLedger(l: Ledger) {
+  if (!S3) return;
+  let st = ledgerSaves.get(l.period);
+  if (!st) { st = { running: false, again: false }; ledgerSaves.set(l.period, st); }
+  if (st.running) { st.again = true; return; }
+  st.running = true;
+  const s = st;
+  (async () => {
+    do {
+      s.again = false;
+      try { await S3.write(ledgerPath(l.period), JSON.stringify(l), { type: "application/json" }); }
+      catch (e) { console.error("spending: couldn't save", ledgerPath(l.period) + ":", s3err(e)); }
+    } while (s.again);
+    s.running = false;
+  })();
+}
+
+async function recordSpend(who: Who, c: Cost, question: boolean): Promise<Ledger | null> {
+  let l: Ledger;
+  try { l = await getLedger(); } catch { console.error("spending: not recorded:", who.project + "/" + who.uid, c.usd); return null; }
+  const add = (t: Tally) => { t.usd = round6(t.usd + c.usd); if (question) t.questions++; };
+  l.usd = round6(l.usd + c.usd);
+  l.calls++;
+  if (question) l.questions++;
+  l.searches += c.searches;
+  for (const k of Object.keys(c.tokens) as (keyof Cost["tokens"])[]) l.tokens[k] = num(l.tokens[k]) + c.tokens[k];
+  add(l.days[new Date().toISOString().slice(0, 10)] ||= { usd: 0, questions: 0 });
+  add(l.projects[who.project] ||= { usd: 0, questions: 0 });
+  const u = l.users[who.project + "/" + who.uid] ||= { usd: 0, questions: 0, name: who.name, project: who.project };
+  if (who.name) u.name = who.name;
+  add(u);
+  l.updatedAt = new Date().toISOString();
+  saveLedger(l);
+  return l;
+}
+
+/** A new question (rather than tool results for one under way): the last user turn has text. */
+function isNewQuestion(msgs: any[]): boolean {
+  const last = msgs[msgs.length - 1];
+  if (!last || last.role !== "user") return false;
+  return typeof last.content === "string" || last.content.some((b: any) => b && b.type === "text");
+}
+
+const canSeeSpend = (who: Who) => who.role === "admin" || who.role === "supervisor";
+const dollars = (x: number) => "$" + (Number.isInteger(x) ? String(x) : x.toFixed(2));
+const resetDay = (l: Ledger) => new Date(l.end).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+
+function checkCap(who: Who, l: Ledger, question: boolean) {
+  if (CAP <= 0 || l.usd < CAP + (question ? 0 : CAP_GRACE)) return;
+  throw new HttpError(429, "cap", `Athena has reached this month's ${dollars(CAP)} spending limit. She'll be back on ${resetDay(l)}.` +
+    (who.role === "admin" ? " To raise the limit, change ATHENA_MONTHLY_CAP_USD in Railway (athena → Variables)." : ""));
+}
+
+/** The month so far, for a supervisor or admin: totals for all trackers, people for theirs only. */
+function spendView(l: Ledger, who: Who, prev: Ledger | null) {
+  const mine = l.projects[who.project] || { usd: 0, questions: 0 };
+  return {
+    estimate: true, cap: CAP, capReached: CAP > 0 && l.usd >= CAP,
+    start: l.start, end: l.end, resets: resetDay(l),
+    usd: l.usd, questions: l.questions, calls: l.calls, searches: l.searches,
+    tracker: { usd: mine.usd, questions: mine.questions },
+    trackers: Object.keys(l.projects).length,
+    users: Object.values(l.users).filter(u => u.project === who.project)
+      .map(u => ({ name: u.name || "Someone", usd: u.usd, questions: u.questions })).sort((a, b) => b.usd - a.usd),
+    days: Object.entries(l.days).sort(([a], [b]) => a.localeCompare(b)).map(([day, t]) => ({ day, usd: t.usd, questions: t.questions })),
+    previous: prev && prev.calls ? { start: prev.start, end: prev.end, usd: prev.usd, questions: prev.questions } : null,
+  };
+}
+
+async function spending(req: Request): Promise<Response> {
+  checkOrigin(req);
+  const who = await whoIs(req);
+  if (!canSeeSpend(who)) throw new HttpError(403, "supervisor", "Only supervisors and admins can see Athena's spending.");
+  const p = periodAt();
+  const l = await getLedger(p);
+  let prev: Ledger | null = null;
+  try { prev = await getLedger(periodAt(new Date(p.start.getTime() - 86400000))); } catch { /* shown without last month */ }
+  return json(req, 200, spendView(l, who, prev));
+}
+
 /* ---------------- HTTP ---------------- */
 
 function cors(req: Request): Record<string, string> {
@@ -281,6 +478,8 @@ async function ask(req: Request): Promise<Response> {
   if (!env("ANTHROPIC_API_KEY")) {
     throw new HttpError(503, "key", "Athena's Claude key isn't set up yet. An admin needs to add ANTHROPIC_API_KEY in Railway.");
   }
+  const question = isNewQuestion(messages);
+  checkCap(who, await getLedger(), question);
   count(who);
 
   const params: any = {
@@ -309,18 +508,32 @@ async function ask(req: Request): Promise<Response> {
 
   (async () => {
     const ping = setInterval(() => send({ t: "ping" }), 15000);
+    let stream: any = null, recorded = false;
     try {
       send({ t: "start" });
-      const stream = client.beta.messages.stream(params, { signal: abort.signal });
+      stream = client.beta.messages.stream(params, { signal: abort.signal });
       stream.on("text", (d: string) => send({ t: "text", d }));
       stream.on("contentBlock", (b: any) => {
         if (b.type === "tool_use" || b.type === "server_tool_use") send({ t: "call", name: b.name, input: b.input });
       });
       const message = await stream.finalMessage();
-      send({ t: "done", message });
+      const cost = costOf(message);
+      recorded = true;
+      const l = await recordSpend(who, cost, question);
+      send({ t: "done", message, ...(canSeeSpend(who) && l ? { spend: { cost: cost.usd, usd: l.usd, cap: CAP, questions: l.questions, resets: resetDay(l) } } : {}) });
       console.log(JSON.stringify({ at: new Date().toISOString(), user: who.project + "/" + who.uid, role: who.role,
-        stop: message.stop_reason, model: message.model, usage: message.usage }));
+        stop: message.stop_reason, model: message.model, usd: cost.usd, usage: message.usage }));
     } catch (e: any) {
+      // Stopped or failed part way: what was already used is still billed.
+      const partial = !recorded && stream?.currentMessage;
+      if (partial?.usage) {
+        const cost = costOf(partial);
+        if (cost.usd > 0) {
+          recordSpend(who, cost, question).catch(() => {});
+          console.log(JSON.stringify({ at: new Date().toISOString(), user: who.project + "/" + who.uid, role: who.role,
+            stop: abort.signal.aborted ? "stopped" : "error", model: partial.model, usd: cost.usd, usage: partial.usage }));
+        }
+      }
       if (!abort.signal.aborted) {
         console.error("claude error:", e?.status || "", e?.message || e);
         send({ t: "error", ...friendly(e) });
@@ -897,6 +1110,7 @@ Bun.serve({
         return json(req, 200, { ok: true, name: "athena", model: MODEL, keySet: !!env("ANTHROPIC_API_KEY"), storage: !!S3 });
       }
       if (req.method === "POST" && url.pathname === "/ask") return await ask(req);
+      if (req.method === "GET" && url.pathname === "/usage") return await spending(req);
       if (url.pathname === "/manuals" || url.pathname.startsWith("/manuals/")) return await manuals(req, url);
       return json(req, 404, { code: "notfound", message: "Not found." });
     } catch (e: any) {
@@ -906,5 +1120,5 @@ Bun.serve({
     }
   },
 });
-console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"}`);
+console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY}`);
 resumeIndexing();

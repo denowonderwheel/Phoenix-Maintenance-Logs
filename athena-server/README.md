@@ -30,6 +30,21 @@ Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
 `GET /manuals/file/<key>` (1-hour link to the whole PDF), `POST /manuals/reindex/<key>`,
 `DELETE /manuals/file/<key>`.
 
+## Spending and the monthly limit
+
+- After every answer the server works out what it cost from the token counts Claude reports
+  (at the prices in `PRICES` in `athena.ts`) and keeps a running total per month, for all
+  trackers and users together, in the bucket at `_athena/usage/<month start>.json`.
+- Supervisors and admins see the month so far at the top of Athena's panel (tap it for a
+  breakdown by person and day, and last month), and a "≈ $0.10 for this question" line under
+  each answer. Mechanics see neither. `GET /usage` returns it (supervisors and admins only).
+- Once the month's total reaches `ATHENA_MONTHLY_CAP_USD` (default 100; 0 = no limit), Athena
+  takes no new questions until the next month; a question already under way may finish (up to $2
+  over). `ATHENA_MONTH_START_DAY` (1–28, default 1, UTC) moves the start of the month, e.g. to
+  match the day the Claude plan's monthly API credits renew.
+- It's an estimate: the Claude Console (Usage, Cost) has the exact figures. Update `PRICES` if
+  the Claude prices change.
+
 ## Setup
 
 1. Get a Claude API key: Claude Console (console.anthropic.com) → API keys. Add credit to the account.
@@ -43,7 +58,8 @@ Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
 
 Optional variables: `ATHENA_MODEL` (default `claude-opus-5-5`), `ATHENA_EFFORT` (default `medium`),
 `DAILY_REQUESTS_PER_USER` (default 400), `DAILY_REQUESTS_TOTAL` (default 3000),
-`DAILY_PAGES_PER_USER` (default 3000 page pictures), `FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`.
+`DAILY_PAGES_PER_USER` (default 3000 page pictures), `FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`,
+`ATHENA_MONTHLY_CAP_USD` (default 100), `ATHENA_MONTH_START_DAY` (default 1).
 
 ## Changing it
 
