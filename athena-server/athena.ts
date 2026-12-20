@@ -30,6 +30,16 @@
  *   ATHENA_MONTH_START_DAY   default 1 — the day of the month (1–28, UTC) the spending month starts
  *   ATHENA_PROMPT_CACHE      default 1h — how long Claude keeps Athena's fixed instructions ready
  *                            between questions (1h | 5m); see "Keeping the instructions ready" below
+ *
+ * Athena's natural voice (optional; without these the phone reads answers in its own voice):
+ *   ELEVENLABS_API_KEY       from elevenlabs.io → Developers → API keys (never sent to the phone)
+ *   ATHENA_VOICE_ID          the ElevenLabs voice to use (Voices → ⋯ → Copy voice ID)
+ *   ATHENA_VOICE_MODEL       default eleven_flash_v2_5 (fast and cheapest); eleven_multilingual_v2 sounds a little richer
+ *   ATHENA_VOICE_MAX_CHARS   default 400 — a longer reply is read in the phone's own voice instead
+ *   ATHENA_VOICE_MONTHLY_CHARS default 50000 — once this month's natural-voice characters reach it (all users
+ *                            together, same month as the spending limit), the phone's own voice takes over; 0 = no limit
+ *   ATHENA_VOICE_USD_PER_1K  default 0.05 — for the estimate on the spending card only
+ *   DAILY_CLIPS_PER_USER     default 300 spoken replies
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -280,6 +290,7 @@ type Ledger = {
   days: Record<string, Tally>;
   projects: Record<string, Tally>;
   users: Record<string, Tally & { name: string; project: string }>;
+  voice?: { chars: number; clips: number; usd: number };   // the natural voice, billed by ElevenLabs, not Claude
   updatedAt: string;
 };
 
@@ -429,6 +440,7 @@ function spendView(l: Ledger, who: Who, prev: Ledger | null) {
       .map(u => ({ name: u.name || "Someone", usd: u.usd, questions: u.questions })).sort((a, b) => b.usd - a.usd),
     days: Object.entries(l.days).sort(([a], [b]) => a.localeCompare(b)).map(([day, t]) => ({ day, usd: t.usd, questions: t.questions })),
     previous: prev && prev.calls ? { start: prev.start, end: prev.end, usd: prev.usd, questions: prev.questions } : null,
+    voice: voiceOn() || l.voice ? { on: voiceOn(), chars: num(l.voice?.chars), clips: num(l.voice?.clips), usd: num(l.voice?.usd), cap: VOICE_MONTH } : null,
   };
 }
 
@@ -441,6 +453,73 @@ async function spending(req: Request): Promise<Response> {
   let prev: Ledger | null = null;
   try { prev = await getLedger(periodAt(new Date(p.start.getTime() - 86400000))); } catch { /* shown without last month */ }
   return json(req, 200, spendView(l, who, prev));
+}
+
+/* ---------------- natural voice: ElevenLabs reads Athena's short spoken reply ----------------
+   POST /speak {text} → audio/mpeg. Any refusal here (not set up, too long, this month's characters
+   used up, ElevenLabs down) just makes the phone read the reply in its own voice instead. */
+
+const VOICE_ID = env("ATHENA_VOICE_ID");
+const VOICE_MODEL = env("ATHENA_VOICE_MODEL", "eleven_flash_v2_5");
+const VOICE_BASE = env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io").replace(/\/$/, "");   // overridable only for local tests
+const numEnv = (k: string, d: number) => { const x = Number(env(k, String(d))); return Number.isFinite(x) && x >= 0 ? x : d; };
+const VOICE_MAX = Math.max(1, Math.floor(numEnv("ATHENA_VOICE_MAX_CHARS", 400)));
+const VOICE_MONTH = Math.floor(numEnv("ATHENA_VOICE_MONTHLY_CHARS", 50000));
+const VOICE_USD_1K = numEnv("ATHENA_VOICE_USD_PER_1K", 0.05);
+const CLIPS_PER_USER = Math.max(1, Math.floor(numEnv("DAILY_CLIPS_PER_USER", 300)));
+const voiceOn = () => !!(env("ELEVENLABS_API_KEY") && VOICE_ID);
+
+let clipDay = "";
+const clipsByUser = new Map<string, number>();
+
+/** What gets read aloud: no links, one line. */
+const speakable = (t: string) => t.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+
+async function speak(req: Request): Promise<Response> {
+  checkOrigin(req);
+  const who = await whoIs(req);
+  if (!voiceOn()) throw new HttpError(503, "novoice", "Athena's natural voice isn't set up.");
+  let body: any;
+  try { body = await req.json(); } catch { throw new HttpError(400, "bad", "Bad request."); }
+  const text = speakable(String(body?.text ?? "").slice(0, 20000));
+  if (!text) throw new HttpError(400, "bad", "Nothing to say.");
+  if (text.length > VOICE_MAX) throw new HttpError(413, "toolong", `Longer than ${VOICE_MAX} characters.`);
+  const l = await getLedger();
+  const v = (l.voice ||= { chars: 0, clips: 0, usd: 0 });
+  if (VOICE_MONTH > 0 && num(v.chars) + text.length > VOICE_MONTH) {
+    throw new HttpError(429, "voicecap", `The natural voice has used this month's ${VOICE_MONTH.toLocaleString("en-US")} characters. It's back on ${resetDay(l)}.`);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== clipDay) { clipDay = today; clipsByUser.clear(); }
+  const k = who.project + "/" + who.uid, n = clipsByUser.get(k) || 0;
+  if (n >= CLIPS_PER_USER) throw new HttpError(429, "voicelimit", "That's today's limit for the natural voice.");
+
+  let r: Response;
+  try {
+    r = await fetch(`${VOICE_BASE}/v1/text-to-speech/${encodeURIComponent(VOICE_ID)}/stream?output_format=mp3_44100_64`, {
+      method: "POST",
+      headers: { "xi-api-key": env("ELEVENLABS_API_KEY"), "content-type": "application/json", accept: "audio/mpeg" },
+      body: JSON.stringify({ text, model_id: VOICE_MODEL }),
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (e: any) {
+    console.error("voice: ElevenLabs unreachable:", e?.name || e);
+    throw new HttpError(502, "voicefail", "The natural voice isn't answering.");
+  }
+  if (!r.ok || !r.body) {
+    let why = "";
+    try { const j: any = await r.json(); why = j?.detail?.status || j?.detail?.message || j?.detail || ""; } catch { /* not JSON */ }
+    console.error("voice: ElevenLabs said", r.status, typeof why === "string" ? why.slice(0, 200) : JSON.stringify(why).slice(0, 200));
+    if (why === "quota_exceeded") throw new HttpError(502, "voicecap", "The natural voice has used up this month's ElevenLabs credits.");
+    throw new HttpError(502, "voicefail", "The natural voice isn't available right now.");
+  }
+  clipsByUser.set(k, n + 1);
+  v.chars = num(v.chars) + text.length;
+  v.clips = num(v.clips) + 1;
+  v.usd = round6(num(v.usd) + text.length / 1000 * VOICE_USD_1K);
+  l.updatedAt = new Date().toISOString();
+  saveLedger(l);
+  return new Response(r.body, { status: 200, headers: { ...cors(req), "content-type": "audio/mpeg", "cache-control": "no-store" } });
 }
 
 /* ---------------- HTTP ---------------- */
@@ -1368,10 +1447,11 @@ Bun.serve({
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
     try {
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
-        return json(req, 200, { ok: true, name: "athena", model: MODEL, keySet: !!env("ANTHROPIC_API_KEY"), storage: !!S3 });
+        return json(req, 200, { ok: true, name: "athena", model: MODEL, keySet: !!env("ANTHROPIC_API_KEY"), storage: !!S3, voice: voiceOn(), voiceMax: VOICE_MAX });
       }
       if (req.method === "POST" && url.pathname === "/ask") return await ask(req);
       if (req.method === "GET" && url.pathname === "/usage") return await spending(req);
+      if (req.method === "POST" && url.pathname === "/speak") return await speak(req);
       if (url.pathname === "/manuals" || url.pathname.startsWith("/manuals/")) return await manuals(req, url);
       return json(req, 404, { code: "notfound", message: "Not found." });
     } catch (e: any) {
@@ -1384,5 +1464,5 @@ Bun.serve({
 // A fingerprint of this file, to check that what runs on Railway is what's in the repo (sha1sum athena.ts).
 let CODE = "";
 try { CODE = new Bun.CryptoHasher("sha1").update(new Uint8Array(await Bun.file(import.meta.path).arrayBuffer())).digest("hex").slice(0, 12); } catch { /* not essential */ }
-console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · instructions kept ${PROMPT_TTL} · code ${CODE || "?"}`);
+console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · code ${CODE || "?"}`);
 resumeIndexing();

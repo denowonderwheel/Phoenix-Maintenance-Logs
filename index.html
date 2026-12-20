@@ -1916,7 +1916,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
-          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. When the answer is a value or step from a page (a torque, a gap, a part number), she opens that page with the words she used highlighted in yellow; on a phone it opens zoomed in on them, with her answer along the bottom. Ask “show me where you got that” to see it again, or tap <b>📍 Show on the page</b> under any answer. Untick <b>📖 Open pages</b> if you'd rather open them yourself. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. When the answer is a value or step from a page (a torque, a gap, a part number), she opens that page with the words she used highlighted in yellow; on a phone it opens zoomed in on them, with her answer along the bottom. Ask “show me where you got that” to see it again, or tap <b>📍 Show on the page</b> under any answer. Untick <b>📖 Open pages</b> if you'd rather open them yourself. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds: <b>✨ Athena (natural voice)</b>, when an admin has set it up, sounds like a real person on every phone (short answers only; longer ones, and everything once the month's natural-voice allowance is used up, are read in the phone's own voice). For the phone's own voice, pick one from the list; for a much more natural one, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -3910,17 +3910,17 @@ const Athena = {
       document.getElementById("ath-hands-wrap").hidden = true;
       text.placeholder = "Ask Athena… (use your keyboard's 🎤 to talk)";
     }
+    const sel = document.getElementById("ath-voice");
+    sel.addEventListener("change", () => {
+      localStorage.setItem("athena.voice", sel.value);
+      this._pickVoice();
+      this._unlockSpeech();
+      this.speak(sel.value === "natural" ? "Hi, I'm Athena. This is my natural voice." : "Hi, I'm Athena. This is how I'll sound on this device.", true);
+    });
     if (window.speechSynthesis) {
-      const sel = document.getElementById("ath-voice");
       const fill = () => this._fillVoices();
       fill();
       speechSynthesis.addEventListener?.("voiceschanged", fill);
-      sel.addEventListener("change", () => {
-        localStorage.setItem("athena.voice", sel.value);
-        this._pickVoice();
-        this._unlockSpeech();
-        this.speak("Hi, I'm Athena. This is how I'll sound on this device.", true);
-      });
     } else {
       document.getElementById("ath-speak-wrap").hidden = true;
       document.getElementById("ath-voice-wrap").hidden = true;
@@ -3950,6 +3950,12 @@ const Athena = {
     try {
       const r = await fetch(ATHENA_URL.replace(/\/$/, "") + "/health", { cache: "no-store" });
       const j = await r.json();
+      this._natural = j.voice ? { max: Number(j.voiceMax) || 400 } : null;
+      if (this._natural) {
+        document.getElementById("ath-speak-wrap").hidden = false;
+        document.getElementById("ath-voice-wrap").hidden = false;
+      }
+      this._fillVoices();
       if (!j.keySet) this._note(Auth.isAdmin()
         ? "Athena's Claude key isn't set up yet. Add ANTHROPIC_API_KEY to the athena service in Railway (Variables), then try again."
         : "Athena isn't fully set up yet — an admin needs to finish it.");
@@ -3959,7 +3965,18 @@ const Athena = {
   },
 
   /* ---------- talking ---------- */
+  /* Phones only let a page make sound after a tap, so the first tap plays a moment of silence
+     on the audio player the natural voice uses, and says nothing in the device voice. */
   _unlockSpeech() {
+    if (!this._audio && typeof Audio !== "undefined") {
+      try {
+        this._audio = new Audio();
+        this._audio.preload = "auto";
+        this._audio.src = "data:audio/mpeg;base64,//NAxAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEWwAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80DEpAAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsSjAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV";
+        const p = this._audio.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (_) { this._audio = null; }
+    }
     if (this._unlocked || !window.speechSynthesis) return;
     this._unlocked = true;
     try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (_) {}
@@ -3970,6 +3987,7 @@ const Athena = {
   _voiceList() {
     const junk = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/i;
     const seen = new Set();
+    if (!window.speechSynthesis) return [];
     return speechSynthesis.getVoices()
       .filter(v => /^en(-|_|$)/i.test(v.lang) && !junk.test(v.name))
       .filter(v => { const k = v.voiceURI || v.name; if (seen.has(k)) return false; seen.add(k); return true; })
@@ -4000,11 +4018,15 @@ const Athena = {
     if (!sel) return;
     const list = this._voiceList();
     this._voices = list;
-    const saved = localStorage.getItem("athena.voice") || "";
+    const saved = localStorage.getItem("athena.voice");
     sel.textContent = "";
-    sel.add(new Option(list[0] ? `Auto: ${this._voiceLabel(list[0])}` : "Device default", ""));
-    for (const v of list) sel.add(new Option(this._voiceLabel(v), v.voiceURI || v.name));
-    sel.value = list.some(v => (v.voiceURI || v.name) === saved) ? saved : "";
+    if (this._natural) sel.add(new Option("✨ Athena (natural voice)", "natural"));
+    if (window.speechSynthesis) {
+      sel.add(new Option(list[0] ? `Auto: ${this._voiceLabel(list[0])}` : "Device default", ""));
+      for (const v of list) sel.add(new Option(this._voiceLabel(v), v.voiceURI || v.name));
+    }
+    sel.value = this._natural && (saved === null || saved === "natural") ? "natural"
+      : list.some(v => (v.voiceURI || v.name) === saved) ? saved : "";
     this._pickVoice();
   },
   _pickVoice() {
@@ -4013,10 +4035,67 @@ const Athena = {
     this._voice = (want && list.find(v => (v.voiceURI || v.name) === want)) || list[0] || null;
   },
 
+  /** The natural voice (ElevenLabs, through Athena's server) when it's picked and available. */
+  _useNatural(text) {
+    if (!this._natural || !this._audio || (this._naturalOffUntil || 0) > Date.now()) return false;
+    if ((document.getElementById("ath-voice")?.value || "") !== "natural") return false;
+    return text.length <= this._natural.max;
+  },
   speak(text, sample = false) {
-    if (!window.speechSynthesis || (!sample && !document.getElementById("ath-speak")?.checked) || !text) { if (!sample) this._afterSpeech(); return; }
+    if ((!sample && !document.getElementById("ath-speak")?.checked) || !text) { if (!sample) this._afterSpeech(); return; }
     this.stopSpeaking();
-    const parts = String(text).replace(/https?:\/\/\S+/g, "").match(/[^.!?]+[.!?]*/g) || [text];
+    const clean = String(text).replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+    if (!clean) { if (!sample) this._afterSpeech(); return; }
+    if (this._useNatural(clean)) this._speakNatural(clean, sample);
+    else this._speakDevice(clean, sample);
+  },
+  /** Recent clips, so "Say it again" doesn't fetch (or pay for) the same words twice. */
+  _clipFor(text) { return (this._clips || []).find(c => c.text === text); },
+  _keepClip(text, url) {
+    this._clips = this._clips || [];
+    this._clips.unshift({ text, url });
+    for (const c of this._clips.splice(6)) { try { URL.revokeObjectURL(c.url); } catch (_) {} }
+  },
+  async _speakNatural(text, sample) {
+    const id = this._sayId = (this._sayId || 0) + 1;
+    this._speaking = true;
+    this._setState("speaking");
+    const fallback = () => { if (id === this._sayId) this._speakDevice(text, sample); };
+    let url = this._clipFor(text)?.url;
+    if (!url) {
+      const ac = this._sayAbort = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 15000);
+      try {
+        const res = await RwManuals._fetch("/speak", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) });
+        const blob = await res.blob();
+        if (!blob.size) throw new Error("no audio");
+        url = URL.createObjectURL(blob);
+        this._keepClip(text, url);
+      } catch (e) {
+        clearTimeout(timer);
+        if (id !== this._sayId) return;   // stopped meanwhile
+        if (e && e.code === "novoice") { this._natural = null; this._fillVoices(); }
+        else if (e && (e.code === "voicecap" || e.code === "voicelimit")) {
+          this._naturalOffUntil = Date.now() + 30 * 60 * 1000;
+          if (!this._voiceCapNoted) { this._voiceCapNoted = true; this._note((e.message || "The natural voice isn't available right now.") + " Using this device's voice for now."); }
+        } else if (e && e.code !== "toolong") this._naturalOffUntil = Date.now() + 60 * 1000;   // a hiccup: try again in a minute
+        fallback();
+        return;
+      }
+      clearTimeout(timer);
+      if (id !== this._sayId) return;
+    }
+    const a = this._audio;
+    a.onended = () => { if (id !== this._sayId) return; this._speaking = false; this._setState(""); if (!sample) this._afterSpeech(); };
+    a.onerror = () => { if (id === this._sayId) fallback(); };
+    a.src = url;
+    try { await a.play(); }
+    catch (_) { if (id === this._sayId && a.src === url && a.paused) fallback(); }
+  },
+  _speakDevice(text, sample = false) {
+    if (!window.speechSynthesis) { this._speaking = false; this._setState(""); if (!sample) this._afterSpeech(); return; }
+    this._speaking = true;
+    const parts = String(text).match(/[^.!?]+[.!?]*/g) || [text];
     this._speaking = true;
     this._setState("speaking");
     parts.forEach((p, i) => {
@@ -4032,6 +4111,9 @@ const Athena = {
     });
   },
   stopSpeaking() {
+    this._sayId = (this._sayId || 0) + 1;
+    if (this._sayAbort) { try { this._sayAbort.abort(); } catch (_) {} this._sayAbort = null; }
+    if (this._audio) { this._audio.onended = this._audio.onerror = null; try { this._audio.pause(); } catch (_) {} }
     if (window.speechSynthesis) speechSynthesis.cancel();
     this._speaking = false;
     if (!this._listening && !this.busy) this._setState("");
@@ -4279,6 +4361,13 @@ const Athena = {
     }
     if (s.previous) h += `<div class="ath-sp-h">Last month</div><div>${P ? sh(s.previous.usd) + " of the limit" : "~" + m(s.previous.usd)} · ${plural(s.previous.questions, "question")} <span class="ath-fine">(${day(s.previous.start)} – ${day(before(s.previous.end))})</span></div>`;
     h += `<div class="ath-fine">${P ? "Shares of this month's spending limit, estimated" : "An estimate"} from the amount of text Claude reports for each answer${P ? "" : ", at current prices"}. The exact bill is in the Claude Console (Usage and Cost).${Auth.isAdmin() ? ` To change the limit: Railway → athena → Variables → ATHENA_MONTHLY_CAP_USD. To show ${P ? "dollars" : "percentages"} instead: Reference → Athena.` : ""}</div>`;
+    if (s.voice && (s.voice.on || s.voice.chars)) {
+      const n = (x) => Number(x || 0).toLocaleString("en-US");
+      const vp = s.voice.cap ? Math.min(100, s.voice.chars / s.voice.cap * 100) : 0;
+      h += `<div class="ath-sp-h">Natural voice</div><div>${n(s.voice.chars)}${s.voice.cap ? " of " + n(s.voice.cap) : ""} characters this month · ${(s.voice.clips || 0) === 1 ? "1 reply" : n(s.voice.clips) + " replies"} read aloud${P ? "" : ` · ~${m(s.voice.usd || 0)}`}</div>`
+        + (s.voice.cap ? `<div class="ath-meter ${vp >= 100 ? "over" : vp >= 80 ? "warn" : ""}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${vp.toFixed(1)}" aria-label="Share of this month's natural-voice characters used"><i style="width:${vp.toFixed(1)}%${vp > 0 ? ";min-width:3px" : ""}"></i></div>` : "")
+        + `<div class="ath-fine">Billed by ElevenLabs, separately from the limit above. When the month's characters are used up, Athena reads answers in each phone's own voice until ${esc(s.resets)}.${Auth.isAdmin() ? " To change it: Railway → athena → Variables → ATHENA_VOICE_MONTHLY_CHARS." : ""}</div>`;
+    }
     return h;
   },
 
@@ -9697,7 +9786,7 @@ document.addEventListener("DOMContentLoaded", () => {
   <div class="ath-foot">
     <div class="ath-opts">
       <label id="ath-speak-wrap"><input type="checkbox" id="ath-speak" checked> 🔊 Read answers aloud</label>
-      <label id="ath-voice-wrap" title="Athena's voice on this device. For a more natural voice, download a Premium voice in Settings → Accessibility → Spoken Content (iPhone: Voices; Mac: the ⓘ next to System voice).">Voice <select id="ath-voice" aria-label="Athena's voice"></select></label>
+      <label id="ath-voice-wrap" title="How Athena sounds. ✨ Athena (natural voice) sounds the same on every phone. For a better device voice, download a Premium voice in Settings → Accessibility → Spoken Content (iPhone: Voices; Mac: the ⓘ next to System voice).">Voice <select id="ath-voice" aria-label="Athena's voice"></select></label>
       <label id="ath-hands-wrap" title="After each answer Athena listens again. Say “thanks” or “stop” to end."><input type="checkbox" id="ath-hands"> Hands-free</label>
       <label id="ath-pages-wrap" title="When Athena reads a value off a page, she opens that page with the words highlighted."><input type="checkbox" id="ath-pages" checked> 📖 Open pages</label>
       <span class="ath-status" id="ath-status"></span>

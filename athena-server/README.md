@@ -78,6 +78,29 @@ store them again with each question. In the first two real questions that re-sto
 The startup log line ends with `code <12 characters>`: the first 12 characters of
 `sha1sum athena.ts`, to confirm that what runs on Railway is this file.
 
+## Natural voice (optional)
+
+Without it, each phone reads Athena's short spoken reply in its own voice. With it, the phone
+sends that reply (1–3 sentences) to `POST /speak`, the server asks ElevenLabs for it with the key
+it keeps, and the phone plays the recording. The voice picker then shows **✨ Athena (natural
+voice)** first and picks it unless someone chose a device voice.
+
+- Only replies up to `ATHENA_VOICE_MAX_CHARS` (default 400) are sent; longer ones are read in the
+  phone's voice. "Say it again" replays the recording without asking (or paying) again.
+- `ATHENA_VOICE_MONTHLY_CHARS` (default 50,000) caps the characters per spending month, for
+  everyone together. Past it, and whenever ElevenLabs fails, is out of credits or is slow (15 s),
+  the phone just uses its own voice. It tries the natural voice again after a minute (half an hour
+  once the month's characters are used up).
+- Characters, replies and an estimate (`ATHENA_VOICE_USD_PER_1K`, default $0.05) show on the
+  spending card under **Natural voice**. They don't count toward `ATHENA_MONTHLY_CAP_USD`; ElevenLabs
+  bills them.
+- Setup: ElevenLabs → Developers → API keys → create one (give it a monthly credit limit if
+  offered) and add it in Railway as `ELEVENLABS_API_KEY`. Pick a voice (Voices or the Voice
+  Library), copy its voice ID and add it as `ATHENA_VOICE_ID`. `ATHENA_VOICE_MODEL` defaults to
+  `eleven_flash_v2_5` (fastest, cheapest); `eleven_multilingual_v2` sounds a little richer and
+  costs about twice as much. The startup log says `voice eleven_flash_v2_5, up to 400 characters`
+  when it's on, `voice phone's own` when it's off.
+
 ## Setup
 
 1. Get a Claude API key: Claude Console (console.anthropic.com) → API keys. Add credit to the account.
@@ -93,7 +116,9 @@ Optional variables: `ATHENA_MODEL` (default `claude-opus-5-5`), `ATHENA_EFFORT` 
 `DAILY_REQUESTS_PER_USER` (default 400), `DAILY_REQUESTS_TOTAL` (default 3000),
 `DAILY_PAGES_PER_USER` (default 3000 page pictures), `FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`,
 `ATHENA_MONTHLY_CAP_USD` (default 100), `ATHENA_MONTH_START_DAY` (default 1),
-`ATHENA_PROMPT_CACHE` (default `1h`).
+`ATHENA_PROMPT_CACHE` (default `1h`), and the natural-voice ones above (`ELEVENLABS_API_KEY`,
+`ATHENA_VOICE_ID`, `ATHENA_VOICE_MODEL`, `ATHENA_VOICE_MAX_CHARS`, `ATHENA_VOICE_MONTHLY_CHARS`,
+`ATHENA_VOICE_USD_PER_1K`, `DAILY_CLIPS_PER_USER`).
 
 ## Changing it
 
