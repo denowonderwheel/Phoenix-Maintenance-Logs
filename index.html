@@ -781,6 +781,35 @@
   body:not(.ath-ready) header.app .user-widget button.ath-open { display: none; }
   @media (min-width: 701px) { .ath-fab { display: none !important; } }
   @media (max-width: 700px) { header.app .user-widget button.ath-open { display: none; } }
+
+  /* ===== Manual page viewer (pages drawn by the server on Railway) ===== */
+  .pv { position: fixed; inset: 0; z-index: 1200; background: #2b2f38; display: flex; flex-direction: column; color: #fff; }
+  .pv[hidden] { display: none; }
+  body.pv-on { overflow: hidden; }
+  .pv-bar, .pv-nav { display: flex; align-items: center; gap: 8px; background: #14171d; padding: 8px 10px; }
+  .pv-bar { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+  .pv-nav { justify-content: center; padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .pv-bar button, .pv-nav button {
+    background: #2f3644; color: #fff; border: 0; border-radius: 8px; padding: 8px 12px;
+    font-size: 15px; min-height: 40px; min-width: 44px; cursor: pointer;
+  }
+  .pv-bar button:disabled, .pv-nav button:disabled { opacity: .35; cursor: default; }
+  .pv-title { flex: 1; min-width: 0; }
+  .pv-doc { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pv-pg { font-size: 12px; color: #b8bfcc; }
+  .pv-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; justify-content: center; align-items: flex-start; }
+  .pv-img { display: block; width: 100%; max-width: 1100px; height: auto; background: #fff; }
+  .pv-img:not([src]) { visibility: hidden; }
+  .pv.zoomed .pv-body { justify-content: flex-start; }
+  .pv.zoomed .pv-img { width: 250%; max-width: none; }
+  .pv-msg {
+    position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 82%;
+    background: rgba(10, 12, 16, .85); padding: 12px 16px; border-radius: 10px; font-size: 14px; text-align: center; line-height: 1.4;
+  }
+  .pv-msg:empty { display: none; }
+  .pv-msg button { margin-top: 10px; background: #fff; color: #14171d; border: 0; border-radius: 6px; padding: 7px 14px; font-size: 14px; }
+  .pv-num { width: 64px; font-size: 16px; text-align: center; padding: 7px 4px; border-radius: 6px; border: 0; }
+  .pv-of { font-size: 13px; color: #b8bfcc; min-width: 40px; }
 </style>
 </head>
 <body>
@@ -1452,7 +1481,7 @@
     <div class="tile accent-gold" style="margin-top: 12px;">
       <div class="label" style="margin-bottom: 6px;">Manual PDF location — used by the Ref column links</div>
       <p style="font-size: 12px; margin: 4px 0 10px; color: #444;">
-        Paste the full path or URL to your copy of <i>Manual OMM_45032_EN_01.pdf</i>. Once set, clicking a Ref like <b>4.2.2</b> in any inspection table opens the manual to that exact page.
+        Tap <b>Upload PDF…</b> to put <i>Manual OMM_45032_EN_01.pdf</i> on Railway (it shows as <code>railway:…</code>), then <b>Save</b>. Clicking a Ref like <b>4.2.2</b> in any inspection table then opens that exact page in the tracker's page viewer, on any phone.
       </p>
       <div class="field" style="margin-bottom: 8px;">
         <label for="setting-manual-path">Manual path or URL</label>
@@ -1547,13 +1576,12 @@
     <!-- ====== MANUAL SEARCH INDEX (admin only) ====== -->
     <div class="admin-only">
       <div class="tile" style="margin-top: 12px; border-color: var(--navy);">
-        <div class="label" style="margin-bottom: 6px;">Manual search — page index for the Search tab</div>
+        <div class="label" style="margin-bottom: 6px;">Manuals on Railway — storage, search and page viewer</div>
         <p style="font-size: 12px; margin: 4px 0 10px; color: #444;">
-          Reads every page of the manual and the reference documents above, so anyone can search them from the <b>Search</b> tab
-          (words, part numbers, bolt sizes, section numbers). Works on a phone: use Wi-Fi, keep the screen on and stay on this page while it works.
-          Each PDF is saved as soon as it's read — if it gets interrupted, tap the button again and it carries on where it stopped.
-          After you upload, replace or add a PDF, tap <b>Update search index</b>: only that PDF is read again.
-          Pages that are only a drawing or a scan have no text to search.
+          The manual and the reference PDFs are kept on Railway, next to Athena. When a PDF is uploaded, the server reads every page by itself,
+          so anyone can search it from the <b>Search</b> tab (words, part numbers, bolt sizes, section numbers) — also offline, once a phone has
+          downloaded the index. Manual links open one page at a time in the tracker's page viewer, so phones never load the whole PDF.
+          PDFs still in Firebase move over with one button. Pages that are only a drawing or a scan have no text to search, but they still open.
         </p>
         <div id="ms-admin"></div>
       </div>
@@ -1826,8 +1854,8 @@
         <h2>9. Reference &amp; manuals</h2>
         <ul>
           <li>Blue § numbers (like <b>4.2.2</b>) open the Vekoma manual at the right page.</li>
-          <li>Admins can upload the manual to the cloud (Reference → Settings → <b>Upload PDF…</b> → Save) so § links work on every device.</li>
-          <li>After uploading or replacing a PDF, an admin taps <b>Update search index</b> (Reference → <b>Manual search</b>, or the button on the Search tab). It works on a phone — use Wi-Fi and keep the screen on; if it's interrupted, tap it again and it carries on.</li>
+          <li>Manual pages open in the tracker's <b>page viewer</b>: swipe or tap ‹ › for the next page, 🔍 to zoom, <b>PDF</b> for the whole file (best on a computer). Pages you've opened before also open offline.</li>
+          <li>The PDFs are stored on Railway, next to Athena. Admins upload them in Reference (<b>Upload PDF…</b> → Save); the server reads the pages by itself and they're searchable a few minutes later. <b>Reference → Manuals on Railway</b> shows each PDF's status and moves any still in Firebase over with one button.</li>
           <li>The <b>technician roster</b> is who appears in the signature picker — a technician doesn't need a login to be on it.</li>
         </ul>
 
@@ -2293,6 +2321,7 @@ const Auth = {
     setSyncDot(navigator.onLine ? "online" : "offline");
     document.body.classList.toggle("ath-ready", !!ATHENA_URL);
     App.start();
+    if (location.hash.startsWith("#pv/")) setTimeout(() => PageViewer.openHash(location.hash), 300);
   },
 
   exitApp() {
@@ -2301,6 +2330,7 @@ const Auth = {
     if (h) h.style.display = "none";
     document.body.classList.remove("role-admin", "role-supervisor", "role-mechanic", "ath-ready");
     if (window.Athena) { Athena.close(); Athena.reset(); }
+    if (window.PageViewer) PageViewer.close();
     App.stop();
   },
 
@@ -2512,11 +2542,11 @@ const Photos = {
 window.Photos = Photos;
 
 /* ============================================================
-   Manuals — upload / replace PDFs in Firebase Storage
+   Manuals — upload PDFs to the manuals storage on Railway
    ============================================================
-   Each manual is stored at manuals/{sanitized}.pdf. Reads are gated by the
-   storage.rules "isStaff" check; writes are admin-only. The download URL is
-   stable per file path (the SDK signs a long-lived token URL on first call).
+   The file goes to the Athena server, which keeps it in a private Railway
+   bucket and reads its pages for searching. The tracker stores the path
+   "railway:<key>"; links to it open the page viewer. Uploads are admin-only.
 */
 const Manuals = {
   MAX_BYTES: 200 * 1024 * 1024,           // 200 MB hard cap (matches storage.rules)
@@ -2539,29 +2569,10 @@ const Manuals = {
     if (file.size > this.MAX_BYTES) {
       throw new Error(`File is ${(file.size / 1024 / 1024).toFixed(1)} MB — over the 200 MB upload limit.`);
     }
-    const path = `manuals/${sanitizedFilename}`;
-    const r = storageRef(storage, path);
-    const metadata = {
-      contentType: this.CONTENT_TYPE,
-      customMetadata: { uploadedBy: Auth.profile.uid },
-    };
-    const task = uploadBytesResumable(r, file, metadata);
-    await new Promise((resolve, reject) => {
-      task.on(
-        "state_changed",
-        (snap) => {
-          if (typeof onProgress === "function" && snap.totalBytes > 0) {
-            onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
-          }
-        },
-        (err) => reject(err),
-        () => resolve(),
-      );
-    });
-    const url = await getDownloadURL(task.snapshot.ref);
+    const j = await RwManuals.upload(file, onProgress);
     return {
-      url,
-      storagePath: path,
+      url:         RW_PREFIX + j.key,
+      storagePath: j.key,
       sizeBytes:   file.size,
       name:        file.name,
     };
@@ -2850,6 +2861,7 @@ function buildPdfUrl(rawPath, page) {
   if (!rawPath) return "";
   const path = String(rawPath).trim();
   if (!path) return "";
+  if (path.startsWith("railway:")) return `#pv/${encodeURIComponent(path.slice(8))}/${Math.max(1, Math.round(Number(page) || 1))}`;
   const frag = (page && Number(page) > 0) ? `#page=${Number(page)}` : "";
 
   // Full URL (http://, https://, file://) — treat as opaque. Strip any existing
@@ -2895,14 +2907,10 @@ function manualRefLink(ref) {
 /* ============================================================
    Manual search (no AI) — page-by-page text search of the manuals
    ============================================================
-   - An admin builds the index once (Reference tab > Manual search). The
-     browser downloads each PDF from Storage (or the admin picks the file from
-     their computer), pdf.js reads the text of every page, and the result is
-     saved gzip-compressed in Firestore:
-        settings/searchIndex           manifest: version, documents, page counts
-        settings/searchIndex-0 … -N    page text, split to stay under 1 MB a doc
-   - Everyone else downloads it once per version (Firestore's offline cache
-     keeps a copy on the device) and searches it on the device. No server, no AI.
+   - The PDFs are stored on Railway, next to Athena. When one is uploaded, the
+     server reads the text of every page once (see RwManuals below).
+   - Each device downloads that text once per version, keeps it (Cache Storage,
+     so it works offline too) and searches it on the device. No AI.
    - Ranking is BM25. The tokenizer keeps part numbers, bolt sizes, device tags
      and section numbers whole ("3030164", "M16x50", "-55Q1", "4.10.3") and also
      indexes their pieces, so "M16" finds "M16x50". Plain words are stemmed
@@ -2910,12 +2918,8 @@ function manualRefLink(ref) {
      ("lap bar" also finds "restraint"), and a word that isn't in the manuals is
      matched to close spellings / longer words ("lubricaton", "lubric"). */
 
-const MS_PDFJS_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/";
-const MS_MANIFEST_ID = "searchIndex";
+const MS_MANIFEST_ID = "searchIndex";      // the old in-Firestore index, removed after the move to Railway
 const MS_CHUNK_PREFIX = "searchIndex-";
-const MS_CHUNK_MAX_BYTES = 900 * 1024;   // Firestore allows 1 MiB per document
-const MS_PICTURE_WORDS = 40;             // fewer words than this = mostly drawing or scan
-const MS_MAX_PAGE_CHARS = 60000;
 const MS_MANUAL_KEY = "manual";
 const MS_K1 = 1.2, MS_B = 0.75;
 
@@ -3176,273 +3180,186 @@ class MsEngine {
   }
 }
 
-/* ---------- building the index (admin, in the browser) ---------- */
+/* ---------- the PDFs live on Railway (next to Athena) ----------
+ * A document whose path is "railway:<key>" is a PDF in the manuals bucket on
+ * Railway. The server reads every page's text once; each device downloads that
+ * text and keeps it (Cache Storage), so searching also works offline. Pages
+ * open as pictures drawn by the server — a phone never loads the whole PDF. */
 
-let msPdfJsPromise = null;
-function msLoadPdfJs() {
-  if (!msPdfJsPromise) {
-    msPdfJsPromise = (async () => {
-      const lib = await import(MS_PDFJS_BASE + "pdf.min.mjs");
+const RW_PREFIX = "railway:";
+const RW_TEXT_CACHE = "phx-manual-text-v1";
+const RW_PAGE_CACHE = "phx-manual-pages-v1";
+const RW_LIST_KEY = "phx-manual-files";
+const RW_FIREBASE_RE = /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\//i;
+const RW_PAGES_KEPT = 250;      // page pictures kept on this device for offline use
+
+const RwManuals = {
+  files: null,          // key → { name, size, status, pages, … } from the server (null = not loaded)
+  offline: false,       // true while `files` is the copy saved on this device
+  _at: 0,
+  _loading: null,
+  _puts: 0,
+
+  isPath(p) { return typeof p === "string" && p.trim().startsWith(RW_PREFIX); },
+  keyOf(p) { return this.isPath(p) ? p.trim().slice(RW_PREFIX.length) : ""; },
+  nameOf(p) { const k = this.keyOf(p); return (k && this.files && this.files[k] && this.files[k].name) || ""; },
+  base() { return String(typeof ATHENA_URL === "string" ? ATHENA_URL : "").replace(/\/$/, ""); },
+
+  async _fetch(path, opts = {}, retried = false) {
+    const user = auth.currentUser;
+    if (!user) throw new Error("sign in again");
+    if (!this.base()) throw new Error("this tracker isn't connected to the manuals server");
+    const token = await user.getIdToken(retried);
+    let res;
+    try {
+      res = await fetch(this.base() + path, { ...opts, headers: { ...(opts.headers || {}), authorization: "Bearer " + token } });
+    } catch (e) {
+      throw Object.assign(new Error(navigator.onLine === false ? "you're offline" : "couldn't reach the manuals server"), { offline: true });
+    }
+    if (res.status === 401 && !retried) return this._fetch(path, opts, true);
+    if (!res.ok) {
+      let j = {};
+      try { j = await res.json(); } catch (_) {}
+      throw Object.assign(new Error(j.message || `the manuals server answered ${res.status}`), { status: res.status, code: j.code });
+    }
+    return res;
+  },
+
+  async _cache(name) {
+    try { return typeof caches !== "undefined" ? await caches.open(name) : null; } catch (_) { return null; }
+  },
+
+  /** The PDFs on Railway. Offline, the copy saved on this device. */
+  list({ force = false } = {}) {
+    if (this._loading) return this._loading;
+    if (!force && this.files && !this.offline && Date.now() - this._at < 60 * 1000) return Promise.resolve(this.files);
+    this._loading = (async () => {
       try {
-        // Cross-origin module workers are blocked, so run the worker from a same-origin blob.
-        const src = await (await fetch(MS_PDFJS_BASE + "pdf.worker.min.mjs")).text();
-        const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
-        lib.GlobalWorkerOptions.workerPort = new Worker(url, { type: "module" });
+        const j = await (await this._fetch("/manuals")).json();
+        this.files = j.files || {};
+        this.offline = false;
+        this._at = Date.now();
+        try { localStorage.setItem(RW_LIST_KEY, JSON.stringify(this.files)); } catch (_) {}
       } catch (e) {
-        console.warn("pdf.js worker fallback:", e);
-        lib.GlobalWorkerOptions.workerSrc = MS_PDFJS_BASE + "pdf.worker.min.mjs";
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(RW_LIST_KEY) || "null"); } catch (_) {}
+        if (!saved || !(e.offline || e.status >= 500)) throw e;
+        this.files = saved;
+        this.offline = true;
       }
-      return lib;
-    })().catch(e => { msPdfJsPromise = null; throw e; });
-  }
-  return msPdfJsPromise;
-}
+      return this.files;
+    })().finally(() => { this._loading = null; });
+    return this._loading;
+  },
 
-// Drawings often print title blocks and parts tables rotated 90°. Text is
-// grouped by writing direction and each group rebuilt line by line in its own
-// coordinates, so a parts table comes out one row per line
-// ("5  6  Bolt M16x50 8.8 ... 3030164").
-function msItemsToText(items) {
-  const groups = new Map();
-  for (const it of items) {
-    if (!it.str || !it.str.trim() || !it.transform) continue;
-    const [a, b] = it.transform;
-    const angle = Math.round(Math.atan2(b, a) / (Math.PI / 2)) * 90;
-    if (!groups.has(angle)) groups.set(angle, []);
-    groups.get(angle).push(it);
-  }
-  return [...groups.entries()]
-    .sort((g1, g2) => g2[1].length - g1[1].length)
-    .map(([angle, list]) => msRowsToText(list, angle))
-    .filter(Boolean)
-    .join("\n");
-}
-
-function msRowsToText(items, angle) {
-  const rad = (angle * Math.PI) / 180;
-  const cos = Math.cos(rad), sin = Math.sin(rad);
-  const rows = [];
-  for (const it of items) {
-    const [, , c, d, e, f] = it.transform;
-    const x = e * cos + f * sin;
-    const y = -e * sin + f * cos;
-    const h = Math.hypot(c, d) || it.height || 8;
-    let row = rows.find(r => Math.abs(r.y - y) <= Math.max(2, h * 0.4));
-    if (!row) { row = { y, h, parts: [] }; rows.push(row); }
-    row.parts.push({ x, w: it.width || 0, s: it.str });
-  }
-  rows.sort((a, b) => b.y - a.y);
-  return rows.map(r => {
-    r.parts.sort((a, b) => a.x - b.x);
-    let line = "", end = null;
-    for (const p of r.parts) {
-      if (end !== null) {
-        const gap = p.x - end;
-        line += gap > r.h * 1.5 ? "   " : (gap > r.h * 0.15 ? " " : "");
-      }
-      line += p.s;
-      end = p.x + p.w;
+  /** One PDF's page text [{ p, t, h, pic }], from this device when it has that version. */
+  async pages(key, ver) {
+    const path = `/manuals/text/${encodeURIComponent(key)}?v=${encodeURIComponent(ver)}`;
+    const cache = await this._cache(RW_TEXT_CACHE);
+    if (cache) {
+      const hit = await cache.match(this.base() + path).catch(() => null);
+      if (hit) return hit.json();
     }
-    return line.replace(/\s+$/, "");
-  }).filter(Boolean).join("\n");
-}
+    const text = await (await this._fetch(path)).text();
+    if (cache) cache.put(this.base() + path, new Response(text, { headers: { "content-type": "application/json" } })).catch(() => {});
+    return JSON.parse(text);
+  },
 
-/** Section heading near the top of a page, e.g. "4.10 Fixed EC brakes" or "TS-G01". */
-function msFindHeading(text) {
-  for (const l of text.split("\n").slice(0, 12)) {
-    const m = l.trim().match(/^(\d{1,2}(?:\.\d{1,2}){1,3})\s+([A-Z][^.]{2,70})$/);
-    if (m) return `${m[1]} ${m[2].trim()}`;
-  }
-  const ts = text.match(/TS No\.?:?\s*(TS-[A-Z]\d{2})/);
-  return ts ? ts[1] : "";
-}
-
-/** PDF bytes → [{ p, t, h, pic }]. A page without its own heading carries the
- *  last heading forward, so results show which section they're in. */
-async function msExtractPages(data, onProgress) {
-  const lib = await msLoadPdfJs();
-  const task = lib.getDocument({ data, disableFontFace: true, isEvalSupported: false, verbosity: 0 });
-  const pdf = await task.promise;
-  const pages = [];
-  let heading = "", headingPage = 0;
-  try {
-    for (let n = 1; n <= pdf.numPages; n++) {
-      const page = await pdf.getPage(n);
-      const tc = await page.getTextContent();
-      let text = msItemsToText(tc.items);
-      if (text.length > MS_MAX_PAGE_CHARS) text = text.slice(0, MS_MAX_PAGE_CHARS);
-      const words = (text.match(/\S+/g) || []).length;
-      const own = msFindHeading(text);
-      if (own) { heading = own; headingPage = n; }
-      else if (n - headingPage > 12) heading = "";   // far from the last heading: don't guess
-      const contents = (text.match(/\.{8,}/g) || []).length >= 3;   // a contents page is short but not a picture
-      pages.push({ p: n, t: text, h: heading, pic: words < MS_PICTURE_WORDS && !contents ? 1 : 0 });
-      page.cleanup();
-      if (onProgress && (n % 5 === 0 || n === pdf.numPages)) onProgress(n, pdf.numPages);
+  /** Forget page text no document uses any more. keep = Set of "key@ver". */
+  async pruneText(keep) {
+    const cache = await this._cache(RW_TEXT_CACHE);
+    if (!cache) return;
+    for (const req of await cache.keys()) {
+      const m = req.url.match(/\/manuals\/text\/([^/?]+)\?v=([^&]+)/);
+      if (m && !keep.has(decodeURIComponent(m[1]) + "@" + decodeURIComponent(m[2]))) cache.delete(req).catch(() => {});
     }
-  } finally {
-    await task.destroy();
-  }
-  return pages;
-}
+  },
 
-/** Download a PDF into one buffer (no second copy — phones are short of memory).
- *  onProgress(bytesSoFar, totalBytes) */
-async function msDownload(url, onProgress) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(res.status === 403 || res.status === 404
-    ? `the tracker's link to this PDF doesn't work (HTTP ${res.status})`
-    : `download failed (HTTP ${res.status})`);
-  const total = Number(res.headers.get("content-length")) || 0;
-  if (!res.body || !total) return new Uint8Array(await res.arrayBuffer());
-  const reader = res.body.getReader();
-  let out = new Uint8Array(total);
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (got + value.length > out.length) {   // the server sent more than it said
-      const bigger = new Uint8Array(Math.max(Math.ceil(out.length * 1.5), got + value.length));
-      bigger.set(out.subarray(0, got));
-      out = bigger;
+  /** A page as a JPEG Blob. { w } = width in pixels, or { max } = longest side; area = part of the page. */
+  async pageBlob(key, page, { w = 0, max = 0, area = "" } = {}) {
+    const q = new URLSearchParams();
+    if (w) q.set("w", String(w));
+    if (max) q.set("max", String(max));
+    const part = area && area !== "whole";
+    if (part) q.set("area", area);
+    const path = `/manuals/page/${encodeURIComponent(key)}/${page}?${q}`;
+    const cache = part ? null : await this._cache(RW_PAGE_CACHE);
+    if (cache) {
+      const hit = await cache.match(this.base() + path).catch(() => null);
+      if (hit) return hit.blob();
     }
-    out.set(value, got);
-    got += value.length;
-    if (onProgress) onProgress(got, Math.max(total, got));
-  }
-  return got === out.length ? out : out.subarray(0, got);
-}
-
-async function msGzip(str) {
-  const stream = new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function msGunzip(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return await new Response(stream).text();
-}
-
-/** Split pages into Firestore-sized parts: [{ gz: Uint8Array } | { json: string }]. */
-async function msPackChunks(pages) {
-  const enc = new TextEncoder();
-  const canGzip = typeof CompressionStream !== "undefined";
-  const target = canGzip ? 2.5 * 1024 * 1024 : MS_CHUNK_MAX_BYTES - 4096;
-  const groups = [];
-  let cur = [], size = 2;
-  for (const pg of pages) {
-    const s = enc.encode(JSON.stringify(pg)).length + 1;
-    if (cur.length && size + s > target) { groups.push(cur); cur = []; size = 2; }
-    cur.push(pg);
-    size += s;
-  }
-  if (cur.length) groups.push(cur);
-  const out = [];
-  const pack = async (group) => {
-    const json = JSON.stringify(group);
-    if (canGzip) {
-      const gz = await msGzip(json);
-      if (gz.length <= MS_CHUNK_MAX_BYTES || group.length === 1) { out.push({ gz }); return; }
-    } else if (enc.encode(json).length <= MS_CHUNK_MAX_BYTES || group.length === 1) {
-      out.push({ json });
-      return;
+    let blob;
+    try {
+      blob = await (await this._fetch(path)).blob();
+    } catch (e) {
+      // Offline: any size of this page that was opened before will do.
+      const any = e.offline && cache ? await cache.match(`${this.base()}/manuals/page/${encodeURIComponent(key)}/${page}`, { ignoreSearch: true }).catch(() => null) : null;
+      if (any) return any.blob();
+      throw e;
     }
-    const mid = Math.ceil(group.length / 2);
-    await pack(group.slice(0, mid));
-    await pack(group.slice(mid));
-  };
-  for (const g of groups) await pack(g);
-  return out;
-}
+    if (cache) {
+      cache.put(this.base() + path, new Response(blob, { headers: { "content-type": "image/jpeg" } }))
+        .then(async () => {
+          if (++this._puts % 25) return;
+          const keys = await cache.keys();
+          for (const k of keys.slice(0, Math.max(0, keys.length - RW_PAGES_KEPT))) await cache.delete(k);
+        }).catch(() => {});
+    }
+    return blob;
+  },
 
-/* ---------- saving the index ----------
- * settings/searchIndex is the list of indexed documents. Each document's pages
- * are saved on their own (settings/searchIndex-<doc>-<version>-<n>), right after
- * that PDF is read — so an interrupted build keeps what it finished, and adding
- * or replacing one PDF only re-reads that one. */
+  /** A link to the whole PDF, valid for an hour: { url, name, size }. */
+  async fileLink(key) { return (await this._fetch(`/manuals/file/${encodeURIComponent(key)}`)).json(); },
 
-const MS_FORMAT = 2;
+  /** Upload a PDF; onProgress(0..100). Resolves to { key, file }. */
+  async upload(file, onProgress) {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Not signed in");
+    if (!this.base()) throw new Error("this tracker isn't connected to the manuals server");
+    const token = await user.getIdToken();
+    const j = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${this.base()}/manuals/upload?name=${encodeURIComponent(file.name)}`);
+      xhr.setRequestHeader("authorization", "Bearer " + token);
+      xhr.setRequestHeader("content-type", "application/pdf");
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
+      xhr.onload = () => {
+        let out = {};
+        try { out = JSON.parse(xhr.responseText); } catch (_) {}
+        if (xhr.status === 200 && out.key) resolve(out);
+        else reject(new Error(out.message || `the upload failed (HTTP ${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new Error("the upload was cut off — check the connection and try again"));
+      xhr.send(file);
+    });
+    this._at = 0;
+    this.list({ force: true }).catch(() => {});
+    return j;
+  },
 
-function msChunkId(key, ver, n) {
-  return MS_CHUNK_PREFIX + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + "-" + ver + "-" + n;
-}
-
-/** Save one document's pages ([{ p, t, h, pic }]); returns the ids of the parts written. */
-async function msWriteDocChunks(key, ver, pages, onStep) {
-  const chunks = await msPackChunks(pages);
-  const ids = [];
-  for (let i = 0; i < chunks.length; i++) {
-    if (onStep) onStep(i + 1, chunks.length);
-    const id = msChunkId(key, ver, i);
-    const c = chunks[i];
-    await setDoc(doc(db, "settings", id), c.gz
-      ? { version: ver, key, part: i, gz: Bytes.fromUint8Array(c.gz) }
-      : { version: ver, key, part: i, json: c.json });
-    ids.push(id);
-  }
-  return ids;
-}
-
-/** The saved list of indexed documents, straight from the server (null = none). */
-async function msReadManifest() {
-  const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
-  return snap.exists() ? snap.data() : null;
-}
-
-/** Write the list of indexed documents. Every part it names must already be saved. */
-async function msWriteManifest(docs) {
-  const version = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  const totalPages = docs.reduce((n, d) => n + (Number(d.pages) || 0), 0);
-  const picturePages = docs.reduce((n, d) => n + (Number(d.picturePages) || 0), 0);
-  await setDoc(doc(db, "settings", MS_MANIFEST_ID), {
-    format: MS_FORMAT,
-    version,
-    docs,
-    totalPages,
-    picturePages,
-    builtAt: serverTimestamp(),
-    builtBy: (Auth.profile && Auth.profile.uid) || "",
-    builtByName: (Auth.profile && (Auth.profile.displayName || Auth.profile.email)) || "",
-  });
-  return { version, totalPages, picturePages };
-}
-
-async function msDeleteChunks(ids) {
-  for (const id of ids || []) {
-    try { await deleteDoc(doc(db, "settings", id)); } catch (_) { /* already gone */ }
-  }
-}
-
-/** Read one saved part, from this device's cache when it's the right version. */
-async function msReadChunk(id, version) {
-  const ref = doc(db, "settings", id);
-  let data = null;
-  try {
-    const c = await getDocFromCache(ref);
-    if (c.exists() && c.data().version === version) data = c.data();
-  } catch (_) { /* not on this device yet */ }
-  if (!data) {
-    const s = await getDoc(ref);
-    data = s.exists() ? s.data() : null;
-  }
-  if (!data || data.version !== version) {
-    throw new Error("the index is being updated right now — try again in a minute");
-  }
-  return JSON.parse(data.gz ? await msGunzip(data.gz.toUint8Array()) : data.json);
-}
+  async importFromFirebase(url, name) {
+    return (await this._fetch("/manuals/import", { method: "POST", headers: { "content-type": "application/json" },
+                                                   body: JSON.stringify({ url, name }) })).json();
+  },
+  async reindex(key) { return (await this._fetch(`/manuals/reindex/${encodeURIComponent(key)}`, { method: "POST" })).json(); },
+  async remove(key) { return (await this._fetch(`/manuals/file/${encodeURIComponent(key)}`, { method: "DELETE" })).json(); },
+};
+window.RwManuals = RwManuals;
 
 /* ---------- loading the index on any device ---------- */
 
 const ManualSearch = {
   engine: null,
-  manifest: null,     // null = not loaded yet or no index
+  manifest: null,     // { docs, version, totalPages, picturePages, offline } — null = not loaded yet or nothing searchable
   state: "idle",      // idle | loading | ready | none | error
   error: null,
+  pending: [],        // titles of documents the server is still reading
   _loading: null,
   _checkedAt: 0,
-  _docPages: new Map(),   // "key@docVersion" → pages, so an update only loads what changed
+  _docPages: new Map(),   // "key@ver" → pages, so an update only loads what changed
+  missing: [],            // titles that couldn't be loaded this time (offline, never opened here)
 
-  /** Load (or refresh) the index. Resolves to the engine, or null when no index exists. */
+  /** Load (or refresh) the index. Resolves to the engine, or null when nothing is searchable yet. */
   ensure({ force = false } = {}) {
     if (this._loading) return this._loading;
     if (!force && (this.state === "ready" || this.state === "none") && Date.now() - this._checkedAt < 5 * 60 * 1000) {
@@ -3451,40 +3368,41 @@ const ManualSearch = {
     if (this.state !== "ready") this.state = "loading";
     this._loading = (async () => {
       try {
-        const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
+        const files = await RwManuals.list({ force });
         this._checkedAt = Date.now();
-        const man = snap.exists() ? snap.data() : null;
-        if (!man || !(man.docs || []).length) {
+        const docs = [], pages = [], keep = new Map(), pending = [], missing = [];
+        let failed = null;
+        for (const d of App._msSourceDocs()) {
+          if (d.dupOf) continue;
+          const file = RwManuals.keyOf(d.path);
+          const f = file ? files[file] : null;
+          if (!f) continue;
+          if (f.status !== "ready" || !f.ver) { if (f.status !== "failed") pending.push(d.title); continue; }
+          const ck = file + "@" + f.ver;
+          let got = this._docPages.get(ck);
+          if (!got) {
+            // one document that can't be loaded (offline and never opened here) doesn't stop the others
+            try { got = await RwManuals.pages(file, f.ver); }
+            catch (e) { failed = failed || e; missing.push(d.title); continue; }
+          }
+          keep.set(ck, got);
+          const di = docs.length;
+          docs.push({ key: d.key, title: d.title, pages: f.pages || got.length, picturePages: f.picturePages || 0, file, ver: f.ver, name: f.name });
+          for (const pg of got) pages.push({ d: di, p: pg.p, t: pg.t, h: pg.h, pic: pg.pic });
+        }
+        this._docPages = keep;
+        this.pending = pending;
+        this.missing = missing;
+        if (!RwManuals.offline && !failed) RwManuals.pruneText(new Set(keep.keys())).catch(() => {});
+        if (!docs.length && failed) throw failed;
+        if (!docs.length) {
           this.manifest = null; this.engine = null; this.state = "none"; this.error = null;
           return null;
         }
-        if (this.engine && this.manifest && this.manifest.version === man.version) {
-          this.manifest = man; this.state = "ready";
-          return this.engine;
-        }
-        const pages = [];
-        if (man.format === MS_FORMAT) {
-          const keep = new Map();
-          for (let di = 0; di < man.docs.length; di++) {
-            const d = man.docs[di];
-            const cacheKey = d.key + "@" + d.docVersion;
-            let got = this._docPages.get(cacheKey);
-            if (!got) {
-              got = [];
-              for (const id of d.chunks || []) for (const pg of await msReadChunk(id, d.docVersion)) got.push(pg);
-            }
-            keep.set(cacheKey, got);
-            for (const pg of got) pages.push({ d: di, p: pg.p, t: pg.t, h: pg.h, pic: pg.pic });
-          }
-          this._docPages = keep;
-        } else {
-          // Index saved by the first version of this feature: one set of parts for everything.
-          for (let i = 0; i < (Number(man.chunks) || 0); i++) {
-            for (const pg of await msReadChunk(MS_CHUNK_PREFIX + i, man.version)) pages.push(pg);
-          }
-        }
-        this.engine = new MsEngine(man.docs || [], pages);
-        this.manifest = man;
+        const version = docs.map(d => `${d.key}=${d.file}@${d.ver}:${d.title}`).join("|");
+        if (!(this.engine && this.manifest && this.manifest.version === version)) this.engine = new MsEngine(docs, pages);
+        this.manifest = { docs: this.engine.docs, version, totalPages: pages.length,
+                          picturePages: pages.filter(p => p.pic).length, offline: RwManuals.offline };
         this.state = "ready";
         this.error = null;
         return this.engine;
@@ -3504,6 +3422,205 @@ const ManualSearch = {
   invalidate() { this._checkedAt = 0; },
 };
 window.ManualSearch = ManualSearch;
+
+/* ---------- the page viewer: every manual link opens here ---------- */
+
+const PageViewer = {
+  key: "",
+  page: 1,
+  pages: 0,
+  zoom: false,
+  _seq: 0,
+  _url: "",
+  _pushed: false,
+
+  el(sel) { return document.querySelector("#pv " + sel); },
+
+  /** "#pv/<key>/<page>" → open it. */
+  openHash(h) {
+    const m = String(h || "").match(/^#pv\/([^/]+)\/(\d+)/);
+    if (m) this.open(decodeURIComponent(m[1]), Number(m[2]));
+  },
+
+  open(key, page = 1) {
+    const root = document.getElementById("pv");
+    if (!root || !key) return;
+    this._bind(root);
+    const already = !root.hidden;
+    this.key = key;
+    this.page = Math.max(1, Math.round(Number(page) || 1));
+    this.zoom = false;
+    root.classList.remove("zoomed");
+    this.pages = (RwManuals.files && RwManuals.files[key] && RwManuals.files[key].pages) || 0;
+    root.hidden = false;
+    document.body.classList.add("pv-on");
+    const hash = this._hash();
+    if (!already && location.hash !== hash) {
+      try { history.pushState({ pv: 1 }, "", hash); this._pushed = true; } catch (_) { this._pushed = false; }
+    } else {
+      this._replace();
+    }
+    this.el(".pv-doc").textContent = this._titleFor(key);
+    if (!this.pages) {
+      RwManuals.list().then(() => {
+        if (this.key !== key) return;
+        this.pages = (RwManuals.files && RwManuals.files[key] && RwManuals.files[key].pages) || 0;
+        this.el(".pv-doc").textContent = this._titleFor(key);
+        this._chrome();
+      }).catch(() => {});
+    }
+    this.load();
+  },
+
+  _hash() { return `#pv/${encodeURIComponent(this.key)}/${this.page}`; },
+  _replace() { try { history.replaceState(history.state, "", this._hash()); } catch (_) {} },
+
+  _titleFor(key) {
+    const p = RW_PREFIX + key;
+    const r = ((window.App && App.state && App.state.referenceDocs) || []).find(d => (d.path || "").trim() === p);
+    if (r && r.title) return r.title;
+    if ((getManualPath() || "").trim() === p) return "Operation & Maintenance Manual";
+    return (RwManuals.files && RwManuals.files[key] && RwManuals.files[key].name) || "Document";
+  },
+
+  close(fromHistory = false) {
+    const root = document.getElementById("pv");
+    if (!root || root.hidden) return;
+    root.hidden = true;
+    document.body.classList.remove("pv-on");
+    this._seq++;
+    this.el(".pv-img").removeAttribute("src");
+    this.el(".pv-msg").textContent = "";
+    if (this._url) { URL.revokeObjectURL(this._url); this._url = ""; }
+    if (!fromHistory) {
+      if (this._pushed && history.state && history.state.pv) history.back();
+      else if (location.hash.startsWith("#pv/")) { try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {} }
+    }
+    this._pushed = false;
+  },
+
+  _chrome() {
+    const n = this.pages;
+    this.el(".pv-pg").textContent = n ? `Page ${this.page} of ${n}` : `Page ${this.page}`;
+    this.el(".pv-num").value = String(this.page);
+    if (n) this.el(".pv-num").max = String(n);
+    this.el(".pv-of").textContent = n ? `of ${n}` : "";
+    this.el("[data-pv=prev]").disabled = this.page <= 1;
+    this.el("[data-pv=next]").disabled = !!n && this.page >= n;
+  },
+
+  /** Picture width to ask for: the screen's real pixels, in steps so pictures are reused. */
+  _width() {
+    const body = this.el(".pv-body");
+    const css = Math.min(1100, (body && body.clientWidth) || window.innerWidth || 400) * (this.zoom ? 2.5 : 1);
+    const px = css * Math.min(3, window.devicePixelRatio || 1);
+    return Math.min(3000, Math.max(400, Math.ceil(px / 400) * 400));
+  },
+
+  async load() {
+    const seq = ++this._seq;
+    this._chrome();
+    const msg = this.el(".pv-msg");
+    const img = this.el(".pv-img");
+    msg.textContent = `Loading page ${this.page}…`;
+    try {
+      const blob = await RwManuals.pageBlob(this.key, this.page, { w: this._width() });
+      if (seq !== this._seq) return;
+      const url = URL.createObjectURL(blob);
+      img.onload = () => { if (seq === this._seq) msg.textContent = ""; };
+      img.src = url;
+      img.alt = `Page ${this.page}`;
+      if (this._url) URL.revokeObjectURL(this._url);
+      this._url = url;
+      const body = this.el(".pv-body");
+      body.scrollTop = 0;
+      if (!this.zoom) body.scrollLeft = 0;
+      // Get the next page quietly, so going on is instant.
+      if (!this.pages || this.page < this.pages) RwManuals.pageBlob(this.key, this.page + 1, { w: this._width() }).catch(() => {});
+    } catch (e) {
+      if (seq !== this._seq) return;
+      img.removeAttribute("src");
+      const why = e.offline ? "You're offline, and this page hasn't been opened on this device before."
+        : `Couldn't open page ${this.page}: ${e.message || e}.`;
+      msg.innerHTML = `${msEscapeHtml(why)}<br><button type="button" data-pv="retry">Try again</button>`;
+    }
+  },
+
+  go(n) {
+    n = Math.round(Number(n) || 1);
+    if (n < 1) n = 1;
+    if (this.pages && n > this.pages) n = this.pages;
+    if (n === this.page) { this._chrome(); return; }
+    this.page = n;
+    this._replace();
+    this.load();
+  },
+
+  async openFile() {
+    const f = RwManuals.files && RwManuals.files[this.key];
+    const narrow = window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
+    if (narrow && f && f.size > 25 * 1048576 &&
+        !confirm(`This PDF is ${(f.size / 1048576).toFixed(0)} MB. Opening the whole file can crash a phone's browser — the page viewer is safer. Open it anyway?`)) return;
+    const w = window.open("", "_blank");
+    try {
+      const j = await RwManuals.fileLink(this.key);
+      if (w) w.location.href = j.url + "#page=" + this.page;
+      else location.href = j.url;
+    } catch (e) {
+      if (w) w.close();
+      alert("Couldn't open the PDF: " + (e.message || e));
+    }
+  },
+
+  _bind(root) {
+    if (root.dataset.bound) return;
+    root.dataset.bound = "1";
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pv]");
+      if (!b) return;
+      const a = b.dataset.pv;
+      if (a === "close") this.close();
+      else if (a === "prev") this.go(this.page - 1);
+      else if (a === "next") this.go(this.page + 1);
+      else if (a === "zoom") { this.zoom = !this.zoom; root.classList.toggle("zoomed", this.zoom); this.load(); }
+      else if (a === "file") this.openFile();
+      else if (a === "retry") this.load();
+    });
+    this.el(".pv-num").addEventListener("change", (e) => this.go(e.target.value));
+    // Swipe left / right for the next / previous page (not while zoomed).
+    const body = this.el(".pv-body");
+    let sx = 0, sy = 0, st = 0, multi = false;
+    body.addEventListener("touchstart", (e) => {
+      multi = e.touches.length > 1;
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+    }, { passive: true });
+    body.addEventListener("touchend", (e) => {
+      if (multi || this.zoom || (window.visualViewport && window.visualViewport.scale > 1.05)) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Date.now() - st < 700 && Math.abs(dx) > 60 && Math.abs(dy) < 60) this.go(this.page + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+    document.addEventListener("keydown", (e) => {
+      if (root.hidden || (e.target && e.target.closest && e.target.closest("input, textarea, select"))) return;
+      if (e.key === "Escape") this.close();
+      else if (e.key === "ArrowRight") this.go(this.page + 1);
+      else if (e.key === "ArrowLeft") this.go(this.page - 1);
+    });
+    window.addEventListener("popstate", () => {
+      if (!root.hidden && !location.hash.startsWith("#pv/")) this.close(true);
+    });
+  },
+};
+window.PageViewer = PageViewer;
+
+// Every link to a manual page ("#pv/…") opens the viewer instead of a new tab.
+document.addEventListener("click", (e) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = e.target.closest && e.target.closest('a[href^="#pv/"]');
+  if (!a) return;
+  e.preventDefault();
+  PageViewer.openHash(a.getAttribute("href"));
+}, true);
 /* =====================================================================
    Athena — voice assistant (talks to the Athena server on Railway)
    ---------------------------------------------------------------------
@@ -3521,35 +3638,14 @@ const ATH_MAX_STEPS = 14;       // server round trips per question
 const ATH_MAX_VIEWS = 4;        // page images per question
 const ATH_MAX_PAGE_CHARS = 9000;
 
-/** Open a PDF for rendering a few pages, fetching only the bytes it needs when the server allows it. */
-async function athOpenPdf(url) {
-  const lib = await msLoadPdfJs();
-  const CHUNK = 256 * 1024;
-  let first;
-  try {
-    first = await fetch(url, { headers: { Range: `bytes=0-${CHUNK - 1}` } });
-  } catch (e) {
-    throw new Error("couldn't download the PDF");
-  }
-  if (!first.ok) throw new Error(`couldn't download the PDF (HTTP ${first.status})`);
-  const total = Number(((first.headers.get("content-range") || "").split("/")[1]) || 0);
-  let task;
-  if (first.status === 206 && total > 0) {
-    const init = new Uint8Array(await first.arrayBuffer());
-    const tr = new lib.PDFDataRangeTransport(total, init);
-    tr.requestDataRange = (begin, end) => {
-      fetch(url, { headers: { Range: `bytes=${begin}-${end - 1}` } })
-        .then(r => r.arrayBuffer())
-        .then(b => tr.onDataRange(begin, new Uint8Array(b)))
-        .catch(e => console.warn("pdf range", e));
-    };
-    task = lib.getDocument({ range: tr, length: total, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true,
-                             isEvalSupported: false, verbosity: 0 });
-  } else {
-    const data = new Uint8Array(await first.arrayBuffer());   // the server sent the whole file
-    task = lib.getDocument({ data, isEvalSupported: false, verbosity: 0 });
-  }
-  return { task, pdf: await task.promise };
+/** A Blob → its base64 text (for an image sent to Claude). */
+function athBlobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => { const s = String(r.result || ""); resolve(s.slice(s.indexOf(",") + 1)); };
+    r.onerror = () => reject(new Error("couldn't read the page picture"));
+    r.readAsDataURL(blob);
+  });
 }
 
 const ATH_AREAS = {
@@ -3557,33 +3653,11 @@ const ATH_AREAS = {
   "top-left": [0, 0, 0.55, 0.55], "top-right": [0.45, 0, 1, 0.55], "bottom-left": [0, 0.45, 0.55, 1], "bottom-right": [0.45, 0.45, 1, 1],
 };
 
-/** Render one page (or a part of it) to a JPEG: { b64, w, h, url } */
-async function athRenderPage(pdf, pageNo, area = "whole") {
-  const page = await pdf.getPage(pageNo);
-  const box = ATH_AREAS[area] || ATH_AREAS.whole;
-  const base = page.getViewport({ scale: 1 });
-  const regionW = base.width * (box[2] - box[0]), regionH = base.height * (box[3] - box[1]);
-  const scale = Math.min(6, 2000 / Math.max(regionW, regionH));
-  const vp = page.getViewport({ scale });
-  const w = Math.round(regionW * scale), h = Math.round(regionH * scale);
-  const canvas = document.createElement("canvas");
-  canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, w, h);
-  await page.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -box[0] * vp.width, -box[1] * vp.height] }).promise;
-  page.cleanup();
-  const url = canvas.toDataURL("image/jpeg", 0.82);
-  canvas.width = canvas.height = 0;
-  return { b64: url.slice(url.indexOf(",") + 1), w, h, url };
-}
-
 const Athena = {
   messages: [],        // the conversation, as the Claude API expects it
   container: null,     // keeps web-search work in one place across steps
   busy: false,
   _abort: null,
-  _pdfs: new Map(),    // url → { task, pdf } for this conversation
   _views: 0,
   _carry: null,        // results of calls made alongside give_answer, sent with the next question
   _rec: null,
@@ -3615,8 +3689,6 @@ const Athena = {
     this.messages = [];
     this.container = null;
     this._views = 0;
-    for (const { task } of this._pdfs.values()) { try { task.destroy(); } catch (_) {} }
-    this._pdfs.clear();
     document.getElementById("ath-log").innerHTML = "";
     this._welcome();
   },
@@ -4120,7 +4192,9 @@ const Athena = {
 
   async _engine() {
     const eng = await ManualSearch.ensure().catch(e => { throw new Error("The document index couldn't be loaded: " + (e.message || e)); });
-    if (!eng) throw new Error("The ride's documents haven't been indexed yet, so they can't be searched. An admin builds the index from the Search tab (Build it now).");
+    if (!eng) throw new Error(ManualSearch.pending.length
+      ? `The server is still reading ${ManualSearch.pending.join(", ")}, so the documents can't be searched for a few more minutes.`
+      : "The ride's documents aren't searchable yet. An admin puts them on Railway from the Reference tab (Manuals on Railway).");
     return eng;
   },
 
@@ -4165,12 +4239,6 @@ const Athena = {
     return { pages: out };
   },
 
-  _pdfUrl(meta) {
-    const cands = [App._msDocUrl(meta, 0), meta.source ? buildPdfUrl(meta.source) : ""];
-    for (const u of cands) if (/^https?:\/\//i.test(u || "")) return u.split("#")[0];
-    return "";
-  },
-
   async _viewPage(c, document, page, area, step) {
     if (this._views >= ATH_MAX_VIEWS) {
       return { type: "tool_result", tool_use_id: c.id, is_error: true, content: `Only ${ATH_MAX_VIEWS} page views per question. Answer with what you have, or ask the mechanic to open the page.` };
@@ -4179,21 +4247,17 @@ const Athena = {
     const di = this._docIndex(document);
     const meta = ManualSearch.manifest.docs[di];
     if (page < 1 || page > (meta.pages || 99999)) throw new Error(`no page ${page} (the document has ${meta.pages} pages)`);
-    const url = this._pdfUrl(meta);
-    if (!url) throw new Error("This PDF isn't uploaded to the tracker, so its pages can't be viewed. Ask the mechanic to open it.");
-    let entry = this._pdfs.get(url);
-    if (!entry) {
-      entry = await Promise.race([athOpenPdf(url), new Promise((_, rej) => setTimeout(() => rej(new Error("opening the PDF took too long")), 60000))]);
-      this._pdfs.set(url, entry);
-    }
-    const img = await Promise.race([athRenderPage(entry.pdf, page, ATH_AREAS[area] ? area : "whole"),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("drawing the page took too long")), 60000))]);
+    if (!meta.file) throw new Error("This document isn't on Railway, so its pages can't be viewed. Ask the mechanic to open it.");
+    const part = ATH_AREAS[area] ? area : "whole";
+    const blob = await Promise.race([RwManuals.pageBlob(meta.file, page, { max: 2000, area: part }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("getting the page took too long")), 60000))]);
+    const b64 = await athBlobToBase64(blob);
     this._views++;
     const href = App._msDocUrl(meta, page);
-    step(`<a href="${this._esc(href)}" target="_blank" rel="noopener"><img class="ath-thumb" src="${img.url}" alt="Page ${page}"></a>`, "thumb");
+    step(`<a href="${this._esc(href)}" target="_blank" rel="noopener"><img class="ath-thumb" src="${URL.createObjectURL(blob)}" alt="Page ${page}"></a>`, "thumb");
     return { type: "tool_result", tool_use_id: c.id, content: [
-      { type: "text", text: `${App._msDocTitle(meta)}, PDF page ${page}${area && area !== "whole" ? ` (${area} part, enlarged)` : ""}.` },
-      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.b64 } },
+      { type: "text", text: `${App._msDocTitle(meta)}, PDF page ${page}${part !== "whole" ? ` (${part} part, enlarged)` : ""}.` },
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
     ] };
   },
 
@@ -4336,6 +4400,7 @@ const App = {
         const inp = document.getElementById("setting-manual-path");
         if (inp && document.activeElement !== inp) inp.value = this.state.settings.manualPath || "";
         if (document.getElementById("insp-sections")) this.renderInspection();
+        ManualSearch.invalidate();
         this.renderManualSearchAdmin();
       },
       (err) => { console.error("settings listener:", err); }
@@ -4370,7 +4435,9 @@ const App = {
         }));
         this.renderReferenceLibrary();
         this.renderReferenceDocsEditor();
+        ManualSearch.invalidate();
         this.renderManualSearchAdmin();
+        if (!RwManuals.files) RwManuals.list().then(() => { this.renderReferenceLibrary(); this.renderReferenceDocsEditor(); }).catch(() => {});
       },
       (err) => { console.error("reference docs listener:", err); }
     ));
@@ -7220,17 +7287,19 @@ const App = {
         html: wrap(`<div class="ms-info">Loading the manual index… (the first time on this device takes a few seconds)</div>`) };
     }
     if (ManualSearch.state === "none") {
-      return { count: 0, summary: "manuals not indexed yet",
-        html: wrap(`<div class="ms-info">The manuals haven't been indexed for searching yet.${Auth.isAdmin()
-          ? `<div style="margin-top:8px;"><button class="primary" data-ms-act="build">Build it now</button></div>
-             <div style="font-size:12px;color:#666;margin-top:6px;">Works on a phone — use Wi-Fi and keep the screen on. (Same as Reference tab → Manual search.)</div>`
-          : ` Ask an admin to build it (Reference tab → Manual search).`}</div>`) };
+      const pend = ManualSearch.pending;
+      const msg = pend.length
+        ? `The server is still reading ${pend.map(t => `<b>${esc(t)}</b>`).join(", ")} — ${pend.length === 1 ? "its" : "their"} pages will be searchable in a few minutes.`
+        : "The manuals aren't searchable yet.";
+      return { count: 0, summary: pend.length ? "manuals being read" : "manuals not set up yet",
+        html: wrap(`<div class="ms-info">${msg}${pend.length ? "" : (Auth.isAdmin()
+          ? `<div style="margin-top:8px;"><button class="primary" data-ms-act="setup">Set it up</button></div>
+             <div style="font-size:12px;color:#666;margin-top:6px;">Reference tab → <b>Manuals on Railway</b>: move the PDFs over from Firebase with one button, or upload them.</div>`
+          : ` Ask an admin to put them on Railway (Reference tab).`)}</div>`) };
     }
     if (ManualSearch.state === "error" || !ManualSearch.engine) {
       const e = ManualSearch.error;
-      const why = e && e.code === "permission-denied"
-        ? "this account isn't allowed to read it (Firestore rules)"
-        : (e && e.message) || "unknown error";
+      const why = (e && e.message) || "unknown error";
       return { count: 0, summary: "manuals unavailable",
         html: wrap(`<div class="ms-info">Couldn't load the manual index: ${esc(why)}.
           <button class="ghost" data-ms-act="retry" style="margin-left:6px; font-size:12px; padding:3px 10px;">Try again</button></div>`) };
@@ -7263,9 +7332,12 @@ const App = {
     }
 
     let info = "";
+    if (ManualSearch.manifest && ManualSearch.manifest.offline) info += `<div class="ms-info">Offline — searching the copy saved on this device.</div>`;
+    if (ManualSearch.pending.length) info += `<div class="ms-info">Still being read on the server (not searchable yet): ${ManualSearch.pending.map(t => esc(t)).join(", ")}.</div>`;
+    if (ManualSearch.missing.length) info += `<div class="ms-info">Not searched this time (${ManualSearch.manifest && ManualSearch.manifest.offline ? "not saved on this device yet — search once with signal" : "couldn't load it — try again"}): ${ManualSearch.missing.map(t => esc(t)).join(", ")}.</div>`;
     if (res.guessed.length) {
       const typed = String(query).split(/\s+/).filter(w => msTokenize(w).some(t => res.guessed.includes(t)));
-      info = `<div class="ms-info">No exact match for ${(typed.length ? typed : res.guessed).map(t => `<b>${esc(t)}</b>`).join(", ")} — showing close spellings and longer words.</div>`;
+      info += `<div class="ms-info">No exact match for ${(typed.length ? typed : res.guessed).map(t => `<b>${esc(t)}</b>`).join(", ")} — showing close spellings and longer words.</div>`;
     }
 
     if (!res.hits.length) {
@@ -7311,7 +7383,7 @@ const App = {
       if (!btn || btn.tagName === "SELECT") return;
       const act = btn.dataset.msAct;
       if (act === "more") { this._msShown += 10; this._msRerun(); }
-      else if (act === "build") { this.msBuildFromSearch(); }
+      else if (act === "setup") { this._rwGoSetup(); }
       else if (act === "retry") { ManualSearch.state = "idle"; this._msLoad(true); this._msRerun(); }
       else if (act === "page") {
         const card = btn.closest(".ms-hit");
@@ -7337,21 +7409,18 @@ const App = {
     });
   },
 
-  /* ===== Manual search — admin index builder (Reference tab) ===== */
-  _msAdmin: null,
-  _msAdminManifest: undefined,   // undefined = not fetched yet, null = no index
+  /* ===== Manuals on Railway — admin tile (Reference tab) ===== */
+  _rwAdmin: null,
+  _rwTimer: null,
 
-  /** The documents that can be indexed: the manual, then the reference library. */
+  /** The searchable documents: the manual, then the reference library. */
   _msSourceDocs() {
     const manualPath = (getManualPath() || "").trim();
     const fileKey = (p) => this._msShortSource(p).toLowerCase().replace(/[^a-z0-9]+/g, "");
     const isSame = (p) => !!p && !!manualPath && (p === manualPath || fileKey(p) === fileKey(manualPath));
-    // If the manual is also in the library, it's indexed once, under the name it
-    // has there, and downloaded from the library's copy when the manual setting
-    // points at a file on someone's computer.
+    // If the manual is also in the library, it's searched once, under the name it has there.
     const same = (this.state.referenceDocs || []).find(r => isSame((r.path || "").trim()));
-    const manualFetch = !/^https?:\/\//i.test(buildPdfUrl(manualPath)) && same ? same.path.trim() : manualPath;
-    const list = [{ key: MS_MANUAL_KEY, title: same && same.title ? same.title : "Operation & Maintenance Manual", path: manualFetch, dupOf: "",
+    const list = [{ key: MS_MANUAL_KEY, title: same && same.title ? same.title : "Operation & Maintenance Manual", path: manualPath, dupOf: "",
                     note: "the manual the inspection Ref links open" }];
     for (const r of this.state.referenceDocs || []) {
       const p = (r.path || "").trim();
@@ -7360,291 +7429,243 @@ const App = {
     return list;
   },
 
+  _rwSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; },
+
   _msShortSource(path) {
     if (!path) return "(no path set)";
+    if (RwManuals.isPath(path)) return RwManuals.nameOf(path) || path.trim();
     const m = path.match(/\/o\/([^?#]+)/);
     const name = m ? decodeURIComponent(m[1]) : path;
     return name.split(/[\\/]/).pop() || name;
   },
 
-  async _msFetchAdminManifest() {
-    try {
-      const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
-      this._msAdminManifest = snap.exists() ? snap.data() : null;
-    } catch (e) {
-      console.warn("manual index manifest:", e);
-      this._msAdminManifest = null;
+  /** How a document's path is shown in the library. */
+  _docPathLabel(path) {
+    if (RwManuals.isPath(path)) return "On Railway · " + (RwManuals.nameOf(path) || "PDF");
+    return path || "(no path set)";
+  },
+
+  /** Where a document's PDF is: railway | firebase | other | none. */
+  _rwWhere(path) {
+    const p = (path || "").trim();
+    if (!p) return "none";
+    if (RwManuals.isPath(p)) return "railway";
+    if (RW_FIREBASE_RE.test(p)) return "firebase";
+    return "other";
+  },
+
+  /** PDFs still in Firebase Storage, once each: [{ path, title, keys }]. */
+  _rwToMove() {
+    const out = new Map();
+    for (const d of this._msSourceDocs()) {
+      if (this._rwWhere(d.path) !== "firebase") continue;
+      const it = out.get(d.path) || { path: d.path, title: d.title, keys: [] };
+      it.keys.push(d.key);
+      out.set(d.path, it);
     }
-    this.renderManualSearchAdmin();
+    return [...out.values()];
   },
 
   renderManualSearchAdmin() {
     const host = document.getElementById("ms-admin");
     if (!host) return;
     if (!Auth.isAdmin()) { host.innerHTML = ""; return; }
-    const st = this._msAdmin || (this._msAdmin = { files: {}, skip: {}, status: {}, busy: false, msg: "" });
-    if (this._msAdminManifest === undefined) {
-      this._msAdminManifest = null;
-      this._msFetchAdminManifest();
-    }
+    const st = this._rwAdmin || (this._rwAdmin = { busy: false, loading: false, msg: "", row: {}, err: null });
     const esc = (s) => this.escape(s);
-    const man = this._msAdminManifest;
-    const current = !!man && man.format === MS_FORMAT;
-    const indexed = new Map(((man && man.docs) || []).map(d => [d.key, d]));
-
-    let status;
-    if (man && (man.docs || []).length) {
-      const when = man.builtAt && man.builtAt.toDate ? man.builtAt.toDate().toLocaleString() : "recently";
-      status = `<b>Index in use:</b> ${(man.docs || []).length} document${(man.docs || []).length === 1 ? "" : "s"}, ` +
-        `${Number(man.totalPages || 0).toLocaleString()} pages` +
-        (man.picturePages ? ` (${Number(man.picturePages).toLocaleString()} have little or no text — drawings or scans)` : "") +
-        ` · updated ${esc(when)}${man.builtByName ? ` by ${esc(man.builtByName)}` : ""}.` +
-        (current ? "" : ` <br>It was saved by an older version of this page — press <b>Update</b> once to convert it.`);
-    } else {
-      status = `<b>No index yet.</b> The Search tab can't search the manuals until you build one.`;
+    if (!RwManuals.files && !st.loading && !st.err) {
+      st.loading = true;
+      RwManuals.list({ force: true })
+        .then(() => { st.err = null; }, (e) => { st.err = e; })
+        .finally(() => { st.loading = false; this.renderManualSearchAdmin(); this.renderReferenceLibrary(); this.renderReferenceDocsEditor(); });
     }
-
-    const rows = this._msSourceDocs().map(d => {
-      const k = esc(d.key);
-      const file = st.files[d.key];
-      const was = indexed.get(d.key);
-      let note;
+    const files = RwManuals.files || {};
+    const docs = this._msSourceDocs();
+    const used = new Set();
+    let busy = 0, ready = 0, counted = 0;
+    const rows = docs.map(d => {
+      const where = this._rwWhere(d.path);
+      const key = RwManuals.keyOf(d.path);
+      const f = key ? files[key] : null;
+      if (key) used.add(key);
+      if (!d.dupOf && where !== "none") counted++;
+      let note, btn = "";
       if (d.dupOf) note = "Same PDF as the manual — searched once, as the manual.";
-      else if (st.status[d.key] && (st.busy || st.status[d.key].path === (d.path || ""))) note = st.status[d.key].html;
-      else if (st.skip[d.key]) note = was ? "Unticked — will be taken out of the index." : "Unticked — won't be indexed.";
-      else if (!was) note = "Not in the index yet.";
-      else if (!current) note = "In the old index — will be re-read.";
-      else if ((was.path || "") !== (d.path || "")) note = "⚠ PDF changed since it was indexed — will be re-read.";
-      else note = `✓ In the index · ${Number(was.pages || 0).toLocaleString()} pages` +
-        (was.file ? ` (read from ${esc(was.file)})` : "");
-      const src = file
-        ? `📄 From this device: ${esc(file.name)} (${(file.size / 1048576).toFixed(1)} MB)
-           <button class="ghost" data-key="${k}" onclick="App.msClearFile(this)" ${st.busy ? "disabled" : ""}>Use the tracker's copy</button>`
-        : esc(this._msShortSource(d.path));
+      else if (st.row[d.key]) note = st.row[d.key];
+      else if (where === "none") note = "No PDF set.";
+      else if (where === "firebase") note = "In Firebase — not searchable until it's moved to Railway.";
+      else if (where === "other") note = "Not a tracker upload — upload the PDF (Upload PDF…) so it can be searched and opened on a phone.";
+      else if (!RwManuals.files) note = st.err ? "—" : "Checking…";
+      else if (!f) note = `<span style="color:#C62828;">⚠ This PDF isn't on Railway any more — upload it again.</span>`;
+      else if (f.status === "ready") {
+        ready++;
+        note = `✓ On Railway · searchable · ${Number(f.pages || 0).toLocaleString()} pages` +
+          (f.picturePages ? ` (${Number(f.picturePages).toLocaleString()} mostly drawings)` : "");
+        btn = `<button class="ghost" data-rw="reindex" data-key="${esc(key)}" ${st.busy ? "disabled" : ""}>Read again</button>`;
+      } else if (f.status === "failed") {
+        note = `<span style="color:#C62828;">✗ Couldn't read it: ${esc(f.error || "unknown error")}</span>`;
+        btn = `<button class="ghost" data-rw="reindex" data-key="${esc(key)}" ${st.busy ? "disabled" : ""}>Try again</button>`;
+      } else {
+        busy++;
+        note = f.status === "indexing" && f.total ? `Reading pages… ${Number(f.done || 0).toLocaleString()} of ${Number(f.total).toLocaleString()}` : "Waiting to be read…";
+      }
+      const size = f && f.size ? ` · ${this._rwSize(f.size)}` : "";
       return `<div class="ms-admin-row">
-        <input type="checkbox" data-key="${k}" onchange="App.msToggleDoc(this)" ${d.dupOf ? "disabled" : (st.skip[d.key] ? "" : "checked")} ${st.busy ? "disabled" : ""}
-               aria-label="Include ${esc(d.title)}" style="margin-top:2px;">
-        <div class="ms-doc"><div class="t">${esc(d.title)}${d.note ? ` <span style="font-weight:400;color:#777;">— ${esc(d.note)}</span>` : ""}</div><div class="s">${src}</div></div>
-        <div class="ms-state" id="ms-state-${k.replace(/[^A-Za-z0-9_-]/g, "_")}">${note}</div>
-        ${d.dupOf ? "" : `<button class="ghost" data-key="${k}" onclick="App.msPickFile(this)" ${st.busy ? "disabled" : ""}>Pick the PDF from this device…</button>`}
+        <div class="ms-doc"><div class="t">${esc(d.title)}${d.note ? ` <span style="font-weight:400;color:#777;">— ${esc(d.note)}</span>` : ""}</div>
+          <div class="s">${esc(this._msShortSource(d.path))}${size}</div></div>
+        <div class="ms-state">${note}</div>
+        ${btn}
       </div>`;
     }).join("");
 
-    const hasIndex = !!(man && (man.docs || []).length);
+    const toMove = this._rwToMove();
+    const orphans = Object.entries(files).filter(([k]) => !used.has(k));
+    let status;
+    if (st.err && !RwManuals.files) {
+      status = `<span style="color:#C62828;">Couldn't reach the manuals server: ${esc(st.err.message || st.err)}.</span>
+        <button class="ghost" data-rw="refresh" style="margin-left:6px;">Try again</button>`;
+    } else if (!RwManuals.files) {
+      status = "Checking the manuals storage…";
+    } else {
+      status = `<b>${ready} of ${counted} document${counted === 1 ? "" : "s"} searchable.</b>` +
+        (busy ? ` The server is reading ${busy} now — this list updates by itself.` : "") +
+        (RwManuals.offline ? " (Offline — showing the last list this device saw.)" : "");
+    }
     host.innerHTML = `
       <div class="ms-admin-status">${status}</div>
       <div>${rows}</div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-        <button class="primary" onclick="App.msBuildIndex()" ${st.busy ? "disabled" : ""}>${st.busy ? "Working…" : (hasIndex ? "Update search index" : "Build search index")}</button>
-        ${hasIndex ? `<button class="ghost" onclick="App.msBuildIndex({ all: true })" ${st.busy ? "disabled" : ""}>Re-read everything</button>` : ""}
-      </div>
+      ${toMove.length ? `<div style="margin-top:10px;">
+          <button class="primary" data-rw="move" ${st.busy ? "disabled" : ""}>${st.busy ? "Moving…" : `Move ${toMove.length} PDF${toMove.length === 1 ? "" : "s"} from Firebase to Railway`}</button>
+          <div style="font-size:12px;color:#555;margin-top:4px;">The server copies them — your phone only waits (keep this page open). Then each one is read for searching, a few minutes for a big manual. The copies in Firebase aren't deleted.</div>
+        </div>` : ""}
+      ${orphans.length ? `<details style="margin-top:10px;"><summary style="font-size:12px;cursor:pointer;">${orphans.length} PDF${orphans.length === 1 ? "" : "s"} on Railway not used by any document</summary>
+          ${orphans.map(([k, f]) => `<div class="ms-admin-row">
+            <div class="ms-doc"><div class="t">${esc(f.name || k)}</div><div class="s">${this._rwSize(f.size || 0)} · uploaded ${esc(String(f.uploadedAt || "").slice(0, 10))}${f.uploadedBy ? " by " + esc(f.uploadedBy) : ""}</div></div>
+            <button class="ghost" data-rw="open" data-key="${esc(k)}">Open</button>
+            <button class="danger" data-rw="delete" data-key="${esc(k)}" ${st.busy ? "disabled" : ""}>Delete</button>
+          </div>`).join("")}
+        </details>` : ""}
       <div class="ms-admin-msg" id="ms-admin-msg">${st.msg || ""}</div>`;
+
+    if (!host.dataset.rwBound) {
+      host.dataset.rwBound = "1";
+      host.addEventListener("click", (ev) => {
+        const b = ev.target.closest("[data-rw]");
+        if (b && !b.disabled) this._rwAction(b.dataset.rw, b.dataset.key || "");
+      });
+    }
+    // While the server is reading, check back every few seconds.
+    clearTimeout(this._rwTimer);
+    if (busy) {
+      this._rwTimer = setTimeout(() => {
+        if (document.visibilityState !== "visible") { this.renderManualSearchAdmin(); return; }
+        RwManuals.list({ force: true })
+          .then(() => { ManualSearch.invalidate(); this.renderManualSearchAdmin(); })
+          .catch(() => { this.renderManualSearchAdmin(); });
+      }, 4000);
+    }
   },
 
-  /** Show a row's progress or result. It's kept until that row's PDF changes. */
-  _msSetRowState(key, html, path = "") {
-    const st = this._msAdmin;
-    st.status[key] = { html, path };
-    const el = document.getElementById("ms-state-" + key.replace(/[^A-Za-z0-9_-]/g, "_"));
-    if (el) el.innerHTML = html;
+  async _rwAction(act, key) {
+    const st = this._rwAdmin;
+    const say = (html) => { st.msg = html; const el = document.getElementById("ms-admin-msg"); if (el) el.innerHTML = html; };
+    try {
+      if (act === "move") return await this._rwMove();
+      if (act === "refresh") { st.err = null; await RwManuals.list({ force: true }).catch(e => { st.err = e; }); }
+      if (act === "open") { PageViewer.open(key, 1); return; }
+      if (act === "reindex") { await RwManuals.reindex(key); say("The server is reading it again."); await RwManuals.list({ force: true }); }
+      if (act === "delete") {
+        const f = (RwManuals.files || {})[key];
+        if (!confirm(`Delete ${f ? f.name : "this PDF"} from Railway? No document uses it. This can't be undone.`)) return;
+        await RwManuals.remove(key);
+        say(`✓ Deleted ${this.escape(f ? f.name : key)}.`);
+        await RwManuals.list({ force: true });
+      }
+    } catch (e) {
+      say(`<span style="color:#C62828;">${this.escape(e.message || String(e))}</span>`);
+    }
+    ManualSearch.invalidate();
+    this.renderManualSearchAdmin();
   },
 
-  _msSetMsg(html) {
-    this._msAdmin.msg = html;
-    const el = document.getElementById("ms-admin-msg");
-    if (el) el.innerHTML = html;
-  },
-
-  msToggleDoc(box) {
-    const st = this._msAdmin;
+  /** Copy every PDF that's still in Firebase Storage to Railway, and point the tracker at the copy. */
+  async _rwMove() {
+    if (!Auth.isAdmin()) { alert("Admins only."); return; }
+    const st = this._rwAdmin;
     if (!st || st.busy) return;
-    st.skip[box.dataset.key] = !box.checked;
-    delete st.status[box.dataset.key];
+    const items = this._rwToMove();
+    if (!items.length) return;
+    st.busy = true;
+    st.msg = "";
     this.renderManualSearchAdmin();
-  },
-
-  msPickFile(btn) {
-    const key = btn.dataset.key;
-    this._pickPdfFile((file) => {
-      this._msAdmin.files[key] = file;
-      delete this._msAdmin.status[key];
+    let lock = null;
+    try { if (navigator.wakeLock) lock = await navigator.wakeLock.request("screen"); } catch (_) { /* not allowed here */ }
+    let moved = 0, failed = 0;
+    let library = (this.state.referenceDocs || []).slice();
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        for (const k of it.keys) st.row[k] = `Copying to Railway… (${i + 1} of ${items.length})`;
+        this.renderManualSearchAdmin();
+        try {
+          const r = await RwManuals.importFromFirebase(it.path, this._msShortSource(it.path));
+          library = await this._rwRepoint(it.path, RW_PREFIX + r.key, library);
+          moved++;
+          for (const k of it.keys) delete st.row[k];
+        } catch (e) {
+          failed++;
+          for (const k of it.keys) st.row[k] = `<span style="color:#C62828;">✗ ${this.escape(e.message || String(e))}</span>`;
+        }
+      }
+      await RwManuals.list({ force: true }).catch(() => {});
+      if (moved) await this._rwCleanOldIndex();
+      st.msg = failed
+        ? `Moved ${moved}; ${failed} didn't — see above. Press the button again to retry those.`
+        : `✓ Moved ${moved} PDF${moved === 1 ? "" : "s"} to Railway. The copies in Firebase were left as they are.`;
+    } finally {
+      st.busy = false;
+      try { if (lock) await lock.release(); } catch (_) {}
+      ManualSearch.invalidate();
       this.renderManualSearchAdmin();
-    });
+    }
   },
 
-  msClearFile(btn) {
-    delete this._msAdmin.files[btn.dataset.key];
-    delete this._msAdmin.status[btn.dataset.key];
-    this.renderManualSearchAdmin();
+  /** Point the manual setting and every library entry that used oldPath at newPath. Returns the new library. */
+  async _rwRepoint(oldPath, newPath, library) {
+    const by = { updatedBy: Auth.profile.uid, updatedByName: Auth.profile.displayName || Auth.profile.email, updatedAt: serverTimestamp() };
+    if ((getManualPath() || "").trim() === oldPath.trim()) {
+      await setDoc(doc(db, "settings", "manual"), { manualPath: newPath, ...by }, { merge: true });
+    }
+    if (library.some(d => (d.path || "").trim() === oldPath.trim())) {
+      library = library.map(d => (d.path || "").trim() === oldPath.trim() ? { ...d, path: newPath } : d);
+      await this._persistReferenceDocs(library);
+    }
+    return library;
   },
 
-  /** From the Search tab's "not indexed yet" box: go to the builder and start it. */
-  msBuildFromSearch() {
+  /** The old search index (built in the browser and kept in Firestore) isn't used any more. */
+  async _rwCleanOldIndex() {
+    try {
+      const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
+      if (!snap.exists()) return;
+      const man = snap.data() || {};
+      const ids = man.format === 2
+        ? (man.docs || []).flatMap(d => d.chunks || [])
+        : Array.from({ length: Number(man.chunks) || 0 }, (_, i) => MS_CHUNK_PREFIX + i);
+      for (const id of ids) { try { await deleteDoc(doc(db, "settings", id)); } catch (_) { /* already gone */ } }
+      await deleteDoc(doc(db, "settings", MS_MANIFEST_ID));
+    } catch (e) {
+      console.warn("old search index cleanup:", e);
+    }
+  },
+
+  /** From the Search tab: go to the Manuals tile on the Reference tab. */
+  _rwGoSetup() {
     this.goTab("ref");
     setTimeout(() => {
       const el = document.getElementById("ms-admin");
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-      this.msBuildIndex();
     }, 150);
   },
-
-  _msRulesHelp() {
-    return `<span style="color:#C62828;">Firestore's rules didn't allow saving the index.</span>
-      In the Firebase console → Firestore Database → Rules, let admins write the <code>settings</code> documents and signed-in staff read them, e.g.:
-      <pre>match /settings/{docId} {
-  allow read: if isStaff();
-  allow write: if isAdmin();
-}</pre>(Use the same helper names your rules already have.) Publish, then press the button again.`;
-  },
-
-  /** Read the PDFs that are new or changed and save each one as soon as it's read.
-   *  { all: true } re-reads every ticked PDF. Safe to stop and start again. */
-  async msBuildIndex({ all = false } = {}) {
-    if (!Auth.isAdmin()) { alert("Admins only."); return; }
-    if (!this._msAdmin) this.renderManualSearchAdmin();
-    const st = this._msAdmin;
-    if (!st || st.busy) return;
-    const esc = (s) => this.escape(s);
-    const sources = this._msSourceDocs().filter(d => !d.dupOf);
-    const order = new Map(sources.map((d, i) => [d.key, i]));
-    const wanted = sources.filter(d => !st.skip[d.key]);
-    const wantedKeys = new Set(wanted.map(d => d.key));
-    if (!wanted.length) { this._msSetMsg("Tick at least one document to index."); return; }
-
-    st.busy = true;
-    st.status = {};
-    st.msg = "";
-    this.renderManualSearchAdmin();
-
-    // Keep the phone awake, and warn before leaving the page, while this runs.
-    let lock = null;
-    const awake = async () => {
-      try {
-        if (st.busy && !lock && navigator.wakeLock && document.visibilityState === "visible") {
-          lock = await navigator.wakeLock.request("screen");
-          lock.addEventListener("release", () => { lock = null; });
-        }
-      } catch (_) { /* not supported or not allowed — fine */ }
-    };
-    const onVisible = () => { if (document.visibilityState === "visible") awake(); };
-    const onLeave = (ev) => { ev.preventDefault(); ev.returnValue = ""; return ""; };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("beforeunload", onLeave);
-    awake();
-
-    const read = [], failed = [];
-    let denied = false;
-    try {
-      this._msSetMsg("Checking what's already indexed…");
-      const man = await msReadManifest();
-      let oldParts = man && man.format !== MS_FORMAT ? Number(man.chunks) || 0 : 0;
-      let entries = man && man.format === MS_FORMAT ? (man.docs || []).slice() : [];
-      let toDelete = [];
-      for (const e of entries) if (!wantedKeys.has(e.key)) toDelete.push(...(e.chunks || []));
-      const removed = entries.filter(e => !wantedKeys.has(e.key)).map(e => e.title);
-      entries = entries.filter(e => wantedKeys.has(e.key));
-      const byKey = (k) => entries.find(e => e.key === k);
-      const todo = wanted.filter(d => {
-        const e = byKey(d.key);
-        return all || !!st.files[d.key] || !e || !(e.chunks || []).length || (e.path || "") !== (d.path || "");
-      });
-      for (const d of wanted) if (!todo.includes(d)) this._msSetRowState(d.key, `✓ Already indexed · ${Number(byKey(d.key).pages || 0).toLocaleString()} pages`, d.path || "");
-
-      const sortEntries = () => entries.sort((a, b) => (order.get(a.key) ?? 999) - (order.get(b.key) ?? 999));
-      const save = async () => {
-        for (const e of entries) { const s = sources.find(d => d.key === e.key); if (s) e.title = s.title; }
-        sortEntries();
-        await msWriteManifest(entries);
-        await msDeleteChunks(toDelete);
-        toDelete = [];
-        if (oldParts) { await msDeleteChunks(Array.from({ length: oldParts }, (_, i) => MS_CHUNK_PREFIX + i)); oldParts = 0; }
-        ManualSearch.invalidate();
-      };
-
-      if (!todo.length) {
-        if (removed.length || oldParts) await save();
-        this._msSetMsg(removed.length
-          ? `<span style="color:#2E7D32;">✓ Saved.</span> Took ${removed.map(esc).join(", ")} out of the index. Everything else was already up to date.`
-          : `<span style="color:#2E7D32;">✓ Already up to date</span> — nothing new to read. (Use <b>Re-read everything</b> to start over.)`);
-        return;
-      }
-
-      for (let n = 0; n < todo.length; n++) {
-        const d = todo[n];
-        const set = (html) => this._msSetRowState(d.key, html, d.path || "");
-        const step = todo.length > 1 ? `PDF ${n + 1} of ${todo.length}: ` : "";
-        this._msSetMsg(`${step}${esc(d.title)}… keep this page open and the screen on.`);
-        try {
-          const file = st.files[d.key];
-          let bytes;
-          if (file) {
-            set("Reading the file…");
-            bytes = new Uint8Array(await file.arrayBuffer());
-          } else {
-            const url = buildPdfUrl(d.path);
-            if (!/^https?:\/\//i.test(url)) {
-              throw new Error("this PDF isn't uploaded to the tracker — tap “Pick the PDF from this device…”");
-            }
-            set("Downloading…");
-            bytes = await msDownload(url, (got, total) =>
-              set(`Downloading… ${(got / 1048576).toFixed(0)} of ${(total / 1048576).toFixed(0)} MB`));
-          }
-          const sizeBytes = bytes.length;
-          set("Opening the PDF…");
-          let pages = await msExtractPages(bytes, (i, total) => set(`Reading page ${i} of ${total}…`));
-          bytes = null;
-          const pic = pages.filter(p => p.pic).length;
-          const ver = Date.now().toString(36);
-          set("Saving…");
-          let ids;
-          try {
-            ids = await msWriteDocChunks(d.key, ver, pages, (i, k) => set(k > 1 ? `Saving… part ${i} of ${k}` : "Saving…"));
-          } catch (e) { if (e && e.code === "permission-denied") denied = true; throw e; }
-          const prev = byKey(d.key);
-          const entry = {
-            key: d.key, title: d.title, pages: pages.length, picturePages: pic, bytes: sizeBytes,
-            path: d.path || "", source: file ? "" : (d.path || ""), file: file ? file.name : "",
-            docVersion: ver, chunks: ids, readAt: Date.now(),
-          };
-          pages = null;
-          if (prev) { toDelete.push(...(prev.chunks || [])); entries[entries.indexOf(prev)] = entry; }
-          else entries.push(entry);
-          try { await save(); } catch (e) { if (e && e.code === "permission-denied") denied = true; throw e; }
-          if (file) delete st.files[d.key];
-          read.push(d.title);
-          set(`<span style="color:#2E7D32;">✓ Saved · ${entry.pages.toLocaleString()} pages${pic ? ` (${pic} with little or no text)` : ""}</span>`);
-        } catch (e) {
-          console.error("index", d.title, e);
-          failed.push(d.title);
-          set(`<span style="color:#C62828;">✗ ${esc(denied ? "not allowed to save" : (e.message || String(e)))}</span>`);
-          if (denied) break;
-        }
-      }
-
-      if (denied) { this._msSetMsg(this._msRulesHelp()); return; }
-      if (removed.length && toDelete.length && !read.length) await save();
-      const done = read.length
-        ? `<span style="color:#2E7D32;">✓ Saved.</span> ${read.length} PDF${read.length === 1 ? "" : "s"} added to the Search tab.`
-        : "";
-      this._msSetMsg(failed.length
-        ? `${done} <span style="color:#C62828;">${failed.length} PDF${failed.length === 1 ? "" : "s"} didn't finish</span> (see above). ` +
-          `Tap <b>Update search index</b> to try ${failed.length === 1 ? "it" : "them"} again — what's saved is kept.`
-        : done || "Nothing was read.");
-    } catch (e) {
-      console.error("search index", e);
-      this._msSetMsg(e && e.code === "permission-denied"
-        ? this._msRulesHelp()
-        : `<span style="color:#C62828;">Something went wrong:</span> ${esc(e.message || String(e))}. What's saved is kept — tap the button to carry on.`);
-    } finally {
-      st.busy = false;
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("beforeunload", onLeave);
-      try { if (lock) await lock.release(); } catch (_) {}
-      this._msAdminManifest = undefined;   // re-read it, then redraw (row results and message stay)
-      this.renderManualSearchAdmin();
-    }
-  },
-
 
   _toggleResultPreview(btn) {
     const card = btn.closest(".search-result");
@@ -8692,7 +8713,7 @@ const App = {
         this._setUploadProgress("manual-upload", null);
         const statusEl = document.getElementById("setting-status");
         if (statusEl) {
-          statusEl.innerHTML = `<span style="color: #2E7D32;">✓ Uploaded ${this.escape(safe)} (${sizeMb} MB).</span> Click <b>Save</b> below to make it the active manual.`;
+          statusEl.innerHTML = `<span style="color: #2E7D32;">✓ Uploaded ${this.escape(safe)} (${sizeMb} MB).</span> Click <b>Save</b> below to make it the active manual. The server reads its pages for searching in the background.`;
         }
       } catch (e) {
         this._setUploadProgress("manual-upload", null);
@@ -8728,7 +8749,7 @@ const App = {
         this._setUploadProgress("ref-doc-upload", null);
         const statusEl = document.getElementById("ref-doc-status");
         if (statusEl) {
-          statusEl.innerHTML = `<span style="color: #2E7D32;">✓ Uploaded ${this.escape(safe)} (${sizeMb} MB).</span> Click <b>Save document</b> below to add it to the library.`;
+          statusEl.innerHTML = `<span style="color: #2E7D32;">✓ Uploaded ${this.escape(safe)} (${sizeMb} MB).</span> Click <b>Save document</b> below to add it to the library. The server reads its pages for searching in the background.`;
         }
       } catch (e) {
         this._setUploadProgress("ref-doc-upload", null);
@@ -8764,6 +8785,7 @@ const App = {
     const url = buildManualUrl(SECTION_PAGES["4.2.2"]);
     document.getElementById("setting-status").innerHTML =
       `Opening: <code>${this.escape(url)}</code>`;
+    if (url.startsWith("#pv/")) { PageViewer.openHash(url); return; }
     window.open(url, "_blank", "noopener");
   },
 
@@ -8794,7 +8816,7 @@ const App = {
     host.innerHTML = docs.map(d => {
       const url1 = buildPdfUrl(d.path, 1);
       const titleHtml = this.escape(d.title);
-      const pathHtml = this.escape(d.path || "(no path set)");
+      const pathHtml = this.escape(this._docPathLabel(d.path));
       const openBtn = d.path
         ? `<a class="open-pdf-btn" href="${url1}" target="_blank" rel="noopener">Open PDF</a>`
         : `<span style="font-size: 11px; color: #c62828;">⚠ No path set</span>`;
@@ -8834,7 +8856,7 @@ const App = {
         <div class="summary-line">
           <div class="summary-info">
             <div class="t">${this.escape(d.title)}</div>
-            <div class="p">${this.escape(d.path || "(no path)")}</div>
+            <div class="p">${this.escape(this._docPathLabel(d.path))}</div>
             <div class="bm-count">${bmCount} bookmark${bmCount === 1 ? "" : "s"}</div>
           </div>
           <div class="row-actions">
@@ -9207,6 +9229,24 @@ document.addEventListener("DOMContentLoaded", () => {
       <button type="button" class="ath-send" onclick="Athena.send()" aria-label="Send">➤</button>
       <button type="button" class="ath-mic" id="ath-mic" onclick="Athena.micTap()" aria-label="Talk to Athena">🎤</button>
     </div>
+  </div>
+</div>
+
+<!-- ====== Manual page viewer ====== -->
+<div id="pv" class="pv" hidden role="dialog" aria-modal="true" aria-label="Manual page">
+  <div class="pv-bar">
+    <button type="button" data-pv="close" aria-label="Close">✕</button>
+    <div class="pv-title"><div class="pv-doc"></div><div class="pv-pg"></div></div>
+    <button type="button" data-pv="zoom" aria-label="Zoom in or out">🔍</button>
+    <button type="button" data-pv="file" title="Open the whole PDF (best on a computer)">PDF</button>
+  </div>
+  <div class="pv-body"><img class="pv-img" alt=""></div>
+  <div class="pv-msg" aria-live="polite"></div>
+  <div class="pv-nav">
+    <button type="button" data-pv="prev" aria-label="Previous page">‹ Prev</button>
+    <input type="number" class="pv-num" min="1" inputmode="numeric" aria-label="Page number">
+    <span class="pv-of"></span>
+    <button type="button" data-pv="next" aria-label="Next page">Next ›</button>
   </div>
 </div>
 </body>

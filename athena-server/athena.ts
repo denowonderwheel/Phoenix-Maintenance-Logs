@@ -1,29 +1,38 @@
-/* Athena — the Phoenix maintenance assistant (server side).
+/* Athena — the Phoenix maintenance assistant, and the home of the ride's PDFs.
  *
- * The tracker app (GitHub Pages) calls POST /ask with the conversation so far
- * and the user's Firebase sign-in token. This server:
- *   - checks the token and that the user is active staff in the tracker,
- *   - keeps the Claude API key (never sent to the phone),
- *   - fixes the model, instructions and tools (the phone can't change them),
- *   - streams Claude's turn back as one JSON object per line.
- * The manual tools (search_manuals, read_pages, view_page, search_logbook) run
- * on the phone, against the search index the tracker already has; web search
- * and web fetch run at Anthropic. The phone sends tool results back with the
- * next POST /ask.
+ * 1. POST /ask — the tracker app (GitHub Pages) sends the conversation so far
+ *    and the user's Firebase sign-in token. This server checks the token and
+ *    that the user is active staff in the tracker, keeps the Claude API key
+ *    (never sent to the phone), fixes the model, instructions and tools, and
+ *    streams Claude's turn back as one JSON object per line. The manual tools
+ *    (search_manuals, read_pages, view_page, search_logbook) run on the phone;
+ *    web search and web fetch run at Anthropic.
+ *
+ * 2. /manuals… — the manuals and reference PDFs live in a private Railway
+ *    bucket. Admins upload them here (or copy them over from Firebase Storage);
+ *    the server reads every page's text once (the search index the phone
+ *    downloads and searches, also offline), and draws single pages as images,
+ *    so a phone never has to open a 70 MB PDF.
  *
  * Variables (Railway → service → Variables):
- *   ANTHROPIC_API_KEY        required — from the Claude Console (console.anthropic.com)
+ *   ANTHROPIC_API_KEY        required for /ask — from the Claude Console (console.anthropic.com)
+ *   S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_REGION
+ *                            the manuals bucket (reference variables to the Railway bucket)
  *   ATHENA_MODEL             default claude-opus-5-5
  *   ATHENA_EFFORT            default medium (low | medium | high | xhigh | max)
  *   FIREBASE_PROJECTS        default phoenix-maintenance-logs,vekoma-demo
  *   ALLOWED_ORIGINS          default https://denowonderwheel.github.io
  *   DAILY_REQUESTS_PER_USER  default 400 (one question is usually 3–10 requests)
  *   DAILY_REQUESTS_TOTAL     default 3000
+ *   DAILY_PAGES_PER_USER     default 3000 page images
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { S3Client } from "bun";
+import { createCanvas } from "@napi-rs/canvas";
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 
-const env = (k: string, d = "") => (Bun.env[k] ?? d).trim();
+const env = (k: string, d = "") => (Bun.env[k] ?? "").trim() || d;
 const MODEL = env("ATHENA_MODEL", "claude-opus-5-5");
 const EFFORT = env("ATHENA_EFFORT", "medium");
 const PROJECTS = env("FIREBASE_PROJECTS", "phoenix-maintenance-logs,vekoma-demo").split(",").map(s => s.trim()).filter(Boolean);
@@ -35,6 +44,7 @@ const MAX_BODY = 30 * 1024 * 1024;
 // Overridable only for local tests.
 const JWKS_URL = env("FIREBASE_JWKS_URL", "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
 const FIRESTORE = env("FIRESTORE_BASE_URL", "https://firestore.googleapis.com/v1");
+const FB_STORAGE = env("FIREBASE_STORAGE_ORIGIN", "https://firebasestorage.googleapis.com");
 
 const jwks = createRemoteJWKSet(new URL(JWKS_URL));
 const client = new Anthropic({ maxRetries: 2 });
@@ -219,10 +229,15 @@ function cors(req: Request): Record<string, string> {
   if (ORIGINS.includes(o)) {
     h["access-control-allow-origin"] = o;
     h["access-control-allow-headers"] = "authorization, content-type";
-    h["access-control-allow-methods"] = "POST, GET, OPTIONS";
+    h["access-control-allow-methods"] = "POST, GET, DELETE, OPTIONS";
     h["access-control-max-age"] = "86400";
   }
   return h;
+}
+
+function checkOrigin(req: Request) {
+  const origin = req.headers.get("origin");
+  if (origin && !ORIGINS.includes(origin)) throw new HttpError(403, "origin", "Not allowed from this website.");
 }
 
 const json = (req: Request, status: number, body: unknown) =>
@@ -256,8 +271,7 @@ function friendly(e: any): { code: string; message: string } {
 }
 
 async function ask(req: Request): Promise<Response> {
-  const origin = req.headers.get("origin");
-  if (origin && !ORIGINS.includes(origin)) throw new HttpError(403, "origin", "Not allowed from this website.");
+  checkOrigin(req);
   const who = await whoIs(req);
   const len = Number(req.headers.get("content-length") || 0);
   if (len > MAX_BODY) throw new HttpError(413, "big", "This conversation is too long — start a new one.");
@@ -323,23 +337,574 @@ async function ask(req: Request): Promise<Response> {
   });
 }
 
+/* =====================================================================
+   Manuals — the PDFs, their page text (search index) and page images
+   =====================================================================
+   Bucket layout, one folder per tracker (Firebase project):
+     <project>/manifest.json               every file: name, size, index status
+     <project>/files/<key>.pdf             the PDF
+     <project>/text/<key>-<ver>.json.gz    [{ p, t, h, pic }] — one entry per page
+   A file's key never changes, and a replaced PDF gets a new key, so page
+   images and text can be cached for good. */
+
+const MB = 1024 * 1024;
+const MAX_PDF = 200 * MB;
+const PAGES_PER_USER = Number(env("DAILY_PAGES_PER_USER", "3000")) || 3000;
+const PATH_STYLE = env("S3_PATH_STYLE") === "1";
+// Railway buckets use virtual-hosted addresses (https://<bucket>.t3.storageapi.dev).
+// Bun's client expects the bucket already in the endpoint for that style.
+function bucketEndpoint(endpoint: string, bucket: string) {
+  if (PATH_STYLE) return endpoint;
+  try {
+    const u = new URL(endpoint);
+    if (!u.hostname.startsWith(bucket + ".")) u.hostname = bucket + "." + u.hostname;
+    return u.origin;
+  } catch { return endpoint; }
+}
+const S3 = env("S3_BUCKET") ? new S3Client({
+  bucket: env("S3_BUCKET"),
+  accessKeyId: env("S3_ACCESS_KEY_ID"),
+  secretAccessKey: env("S3_SECRET_ACCESS_KEY"),
+  endpoint: bucketEndpoint(env("S3_ENDPOINT", "https://t3.storageapi.dev"), env("S3_BUCKET")),
+  region: env("S3_REGION", "auto"),
+  virtualHostedStyle: !PATH_STYLE,
+}) : null;
+
+const pdfPath = (project: string, key: string) => `${project}/files/${key}.pdf`;
+const textPath = (project: string, key: string, ver: string) => `${project}/text/${key}-${ver}.json.gz`;
+const KEY_RE = /^[a-z]{2}_[a-z0-9]{6,40}$/;
+
+/** What the bucket said, for the log. */
+const s3err = (e: any) => [e?.code, e?.name, e?.message].filter(Boolean).join(" · ") || String(e);
+const isMissing = (e: any) => /NoSuchKey|NotFound|ENOENT/i.test(String(e?.code || "") + " " + String(e?.name || ""));
+
+/** Whether an object is in the bucket (a listing, whose errors say what went wrong). */
+async function has(path: string): Promise<boolean> {
+  const r: any = await storage().list({ prefix: path, maxKeys: 1 });
+  return !!(r?.contents || []).some((o: any) => o.key === path);
+}
+
+function storage(): S3Client {
+  if (!S3) throw new HttpError(503, "storage", "The manuals storage isn't connected yet. An admin needs to link the Railway bucket (S3_BUCKET…) to the athena service.");
+  return S3;
+}
+
+function admin(who: Who) {
+  if (who.role !== "admin") throw new HttpError(403, "admin", "Only admins can change the manuals.");
+}
+
+/* ---------- the manifest: read from the bucket once, then kept here; changes are serialized ---------- */
+
+type FileRec = {
+  name: string; size: number; uploadedAt: string; uploadedBy: string; from: "upload" | "firebase"; source?: string;
+  status: "queued" | "indexing" | "ready" | "failed"; ver?: string; pages?: number; picturePages?: number; indexedAt?: string; error?: string;
+};
+type Manifest = { files: Record<string, FileRec> };
+const manifests = new Map<string, Manifest>();
+const manifestLocks = new Map<string, Promise<unknown>>();
+const progress = new Map<string, { done: number; total: number }>();
+
+async function readManifest(project: string): Promise<Manifest> {
+  const cached = manifests.get(project);
+  if (cached) return cached;
+  let m: Manifest;
+  try {
+    m = JSON.parse(await storage().file(`${project}/manifest.json`).text());
+  } catch (e) {
+    if (!isMissing(e)) throw e;
+    m = { files: {} };   // nothing stored for this tracker yet
+  }
+  if (!m.files || typeof m.files !== "object") m.files = {};
+  manifests.set(project, m);
+  return m;
+}
+
+/** Change the manifest and save it. Calls run one at a time per project. */
+function changeManifest<T>(project: string, fn: (m: Manifest) => T): Promise<T> {
+  const run = (manifestLocks.get(project) || Promise.resolve()).catch(() => {}).then(async () => {
+    const m = await readManifest(project);
+    const out = fn(m);
+    try {
+      await storage().write(`${project}/manifest.json`, JSON.stringify(m), { type: "application/json" });
+    } catch (e) {
+      manifests.delete(project);   // re-read the saved copy next time
+      throw e;
+    }
+    return out;
+  });
+  manifestLocks.set(project, run);
+  return run;
+}
+
+function publicFiles(project: string, m: Manifest) {
+  const files: Record<string, unknown> = {};
+  for (const [key, f] of Object.entries(m.files)) {
+    const p = progress.get(project + "/" + key);
+    files[key] = { ...f, source: undefined, ...(p && f.status === "indexing" ? { done: p.done, total: p.total } : {}) };
+  }
+  return files;
+}
+
+/* ---------- uploads: streamed straight into the bucket ---------- */
+
+function newKey(prefix: string) {
+  return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
+
+function cleanName(name: string | null) {
+  const n = String(name || "").split(/[\\/]/).pop()!.replace(/[^\w .()+,-]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 120);
+  return n ? (/\.pdf$/i.test(n) ? n : n + ".pdf") : "document.pdf";
+}
+
+const isPdf = (head: Uint8Array) => new TextDecoder("latin1").decode(head).includes("%PDF-");
+
+async function streamToBucket(body: ReadableStream<Uint8Array>, path: string, name: string): Promise<number> {
+  const w = storage().file(path).writer({
+    partSize: 8 * MB, retry: 3, type: "application/pdf",
+    contentDisposition: `inline; filename="${name.replace(/"/g, "")}"`,
+  });
+  let n = 0, ok = false, checked = false;
+  let head = new Uint8Array(0);
+  try {
+    for await (const chunk of body as any as AsyncIterable<Uint8Array>) {
+      if (!checked) {
+        const h = new Uint8Array(Math.min(1024, head.length + chunk.length));
+        h.set(head.subarray(0, h.length));
+        h.set(chunk.subarray(0, h.length - head.length), head.length);
+        head = h;
+        if (head.length >= 1024) {
+          if (!isPdf(head)) throw new HttpError(400, "notpdf", "That file isn't a PDF.");
+          checked = true;
+        }
+      }
+      n += chunk.length;
+      if (n > MAX_PDF) throw new HttpError(413, "big", "That PDF is over the 200 MB limit.");
+      const r = w.write(chunk);
+      if (r instanceof Promise) await r;
+    }
+    if (!checked && !isPdf(head)) throw new HttpError(400, "notpdf", "That file isn't a PDF.");
+    if (!n) throw new HttpError(400, "empty", "The file was empty.");
+    await w.end();
+    ok = true;
+    return n;
+  } finally {
+    if (!ok) {
+      try { await w.end(); } catch { /* nothing was saved */ }
+      try { await storage().delete(path); } catch { /* already gone */ }
+    }
+  }
+}
+
+async function upload(req: Request, url: URL, who: Who) {
+  admin(who);
+  if (Number(req.headers.get("content-length") || 0) > MAX_PDF) throw new HttpError(413, "big", "That PDF is over the 200 MB limit.");
+  if (!req.body) throw new HttpError(400, "empty", "The file was empty.");
+  const name = cleanName(url.searchParams.get("name"));
+  const key = newKey("up");
+  const size = await streamToBucket(req.body, pdfPath(who.project, key), name);
+  const file = await changeManifest(who.project, m => (m.files[key] = {
+    name, size, uploadedAt: new Date().toISOString(), uploadedBy: who.name, from: "upload", status: "queued",
+  }));
+  enqueue(who.project, key);
+  console.log(`manuals: ${who.project} upload ${key} ${name} ${(size / MB).toFixed(1)} MB by ${who.uid}`);
+  return { key, file };
+}
+
+/** Copy a PDF the tracker has in Firebase Storage. Only that project's own bucket is allowed. */
+async function importFromFirebase(req: Request, who: Who) {
+  admin(who);
+  let body: any;
+  try { body = await req.json(); } catch { throw new HttpError(400, "bad", "Bad request."); }
+  let u: URL;
+  try { u = new URL(String(body?.url || "")); } catch { throw new HttpError(400, "bad", "That isn't a link to a PDF in the tracker's storage."); }
+  const m = u.pathname.match(/^\/v0\/b\/([^/]+)\/o\/([^/]+)$/);
+  const buckets = [`${who.project}.firebasestorage.app`, `${who.project}.appspot.com`];
+  if (u.origin !== FB_STORAGE || !m || !buckets.includes(m[1])) {
+    throw new HttpError(400, "source", "That isn't a link to a PDF in this tracker's Firebase storage.");
+  }
+  const source = decodeURIComponent(m[2]);
+  const key = "fb_" + new Bun.CryptoHasher("sha1").update(m[1] + "/" + source).digest("hex").slice(0, 20);
+  const have = (await readManifest(who.project)).files[key];
+  if (have && (await has(pdfPath(who.project, key)))) return { key, file: have, already: true };
+
+  const name = cleanName(body?.name || source);
+  let res: Response;
+  try {
+    res = await fetch(u.toString(), { redirect: "error" });
+  } catch {
+    throw new HttpError(502, "firebase", "Couldn't download it from Firebase — try again.");
+  }
+  if (!res.ok || !res.body) {
+    throw new HttpError(502, "firebase", res.status === 403 || res.status === 404
+      ? `Firebase says the tracker's link to ${name} doesn't work (HTTP ${res.status}). Upload that PDF again instead.`
+      : `Couldn't download ${name} from Firebase (HTTP ${res.status}) — try again.`);
+  }
+  const size = await streamToBucket(res.body, pdfPath(who.project, key), name);
+  const file = await changeManifest(who.project, mm => (mm.files[key] = {
+    name, size, uploadedAt: new Date().toISOString(), uploadedBy: who.name, from: "firebase", source, status: "queued",
+  }));
+  enqueue(who.project, key);
+  console.log(`manuals: ${who.project} copied ${key} ${name} ${(size / MB).toFixed(1)} MB from Firebase for ${who.uid}`);
+  return { key, file };
+}
+
+async function removeFile(key: string, who: Who) {
+  admin(who);
+  const old = await changeManifest(who.project, m => { const f = m.files[key]; delete m.files[key]; return f; });
+  if (!old) throw new HttpError(404, "nofile", "That file isn't in the manuals storage.");
+  await storage().delete(pdfPath(who.project, key)).catch(() => {});
+  if (old.ver) await storage().delete(textPath(who.project, key, old.ver)).catch(() => {});
+  docCache.forget(who.project + "/" + key);
+  console.log(`manuals: ${who.project} deleted ${key} ${old.name} by ${who.uid}`);
+  return { deleted: key };
+}
+
+/* ---------- reading the text of every page (same rules the tracker used in the browser) ---------- */
+
+const PICTURE_WORDS = 40;        // fewer words than this = mostly a drawing or a scan
+const MAX_PAGE_CHARS = 60000;
+let fontDir = "";
+try { fontDir = new URL("../../standard_fonts/", import.meta.resolve("pdfjs-dist/legacy/build/pdf.mjs")).pathname; } catch { /* use built-in fonts */ }
+const PDF_OPTS = { disableFontFace: true, isEvalSupported: false, verbosity: 0, ...(fontDir ? { standardFontDataUrl: fontDir } : {}) };
+
+// Drawings print title blocks and parts tables rotated 90°: group the text by
+// writing direction and rebuild each group line by line in its own coordinates.
+function itemsToText(items: any[]) {
+  const groups = new Map<number, any[]>();
+  for (const it of items) {
+    if (!it.str || !it.str.trim() || !it.transform) continue;
+    const [a, b] = it.transform;
+    const angle = Math.round(Math.atan2(b, a) / (Math.PI / 2)) * 90;
+    if (!groups.has(angle)) groups.set(angle, []);
+    groups.get(angle)!.push(it);
+  }
+  return [...groups.entries()].sort((g1, g2) => g2[1].length - g1[1].length)
+    .map(([angle, list]) => rowsToText(list, angle)).filter(Boolean).join("\n");
+}
+
+function rowsToText(items: any[], angle: number) {
+  const rad = (angle * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+  const rows: { y: number; h: number; parts: { x: number; w: number; s: string }[] }[] = [];
+  for (const it of items) {
+    const [, , c, d, e, f] = it.transform;
+    const x = e * cos + f * sin, y = -e * sin + f * cos;
+    const h = Math.hypot(c, d) || it.height || 8;
+    let row = rows.find(r => Math.abs(r.y - y) <= Math.max(2, h * 0.4));
+    if (!row) { row = { y, h, parts: [] }; rows.push(row); }
+    row.parts.push({ x, w: it.width || 0, s: it.str });
+  }
+  rows.sort((a, b) => b.y - a.y);
+  return rows.map(r => {
+    r.parts.sort((a, b) => a.x - b.x);
+    let line = "", end: number | null = null;
+    for (const p of r.parts) {
+      if (end !== null) { const gap = p.x - end; line += gap > r.h * 1.5 ? "   " : (gap > r.h * 0.15 ? " " : ""); }
+      line += p.s;
+      end = p.x + p.w;
+    }
+    return line.replace(/\s+$/, "");
+  }).filter(Boolean).join("\n");
+}
+
+function findHeading(text: string) {
+  for (const l of text.split("\n").slice(0, 12)) {
+    const m = l.trim().match(/^(\d{1,2}(?:\.\d{1,2}){1,3})\s+([A-Z][^.]{2,70})$/);
+    if (m) return `${m[1]} ${m[2].trim()}`;
+  }
+  const ts = text.match(/TS No\.?:?\s*(TS-[A-Z]\d{2})/);
+  return ts ? ts[1] : "";
+}
+
+async function extractPages(data: Uint8Array, onProgress: (done: number, total: number) => void) {
+  const task = pdfjs.getDocument({ data, ...PDF_OPTS });
+  const pdf = await task.promise;
+  const pages: { p: number; t: string; h: string; pic: number }[] = [];
+  let heading = "", headingPage = 0;
+  try {
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      let text = itemsToText((await page.getTextContent()).items);
+      if (text.length > MAX_PAGE_CHARS) text = text.slice(0, MAX_PAGE_CHARS);
+      const words = (text.match(/\S+/g) || []).length;
+      const own = findHeading(text);
+      if (own) { heading = own; headingPage = n; }
+      else if (n - headingPage > 12) heading = "";
+      const contents = (text.match(/\.{8,}/g) || []).length >= 3;   // a contents page is short but not a picture
+      pages.push({ p: n, t: text, h: heading, pic: words < PICTURE_WORDS && !contents ? 1 : 0 });
+      page.cleanup();
+      if (n % 5 === 0 || n === pdf.numPages) onProgress(n, pdf.numPages);
+    }
+  } finally {
+    await task.destroy();
+  }
+  return pages;
+}
+
+/* ---------- the index queue: one PDF at a time, resumed after a restart ---------- */
+
+const queue: [string, string][] = [];
+let queueRunning = false;
+
+function enqueue(project: string, key: string) {
+  if (!queue.some(([p, k]) => p === project && k === key)) queue.push([project, key]);
+  if (!queueRunning) runQueue();
+}
+
+async function runQueue() {
+  queueRunning = true;
+  try {
+    while (queue.length) {
+      const [project, key] = queue.shift()!;
+      await indexOne(project, key).catch(e => console.error(`manuals: index ${project}/${key}:`, s3err(e)));
+    }
+  } finally {
+    queueRunning = false;
+  }
+}
+
+async function indexOne(project: string, key: string) {
+  const id = project + "/" + key;
+  const there = await changeManifest(project, m => {
+    const f = m.files[key];
+    if (f) { f.status = "indexing"; f.error = ""; }
+    return !!f;
+  });
+  if (!there) return;
+  const started = Date.now();
+  try {
+    const data = new Uint8Array(await storage().file(pdfPath(project, key)).arrayBuffer());
+    progress.set(id, { done: 0, total: 0 });
+    const pages = await extractPages(data, (done, total) => progress.set(id, { done, total }));
+    const ver = Date.now().toString(36);
+    await storage().write(textPath(project, key, ver), Bun.gzipSync(JSON.stringify(pages)), { type: "application/gzip" });
+    const old = await changeManifest(project, m => {
+      const f = m.files[key];
+      if (!f) return ver;   // deleted meanwhile: drop what was just written
+      const prev = f.ver;
+      Object.assign(f, { status: "ready", ver, pages: pages.length, picturePages: pages.filter(p => p.pic).length,
+                         indexedAt: new Date().toISOString(), error: "" });
+      return prev;
+    });
+    if (old && old !== ver) await storage().delete(textPath(project, key, old)).catch(() => {});
+    else if (old === ver) await storage().delete(textPath(project, key, ver)).catch(() => {});
+    console.log(`manuals: indexed ${id} · ${pages.length} pages in ${Math.round((Date.now() - started) / 1000)} s`);
+  } catch (e: any) {
+    const msg = /password|encrypt/i.test(String(e?.message)) ? "the PDF is password-protected"
+      : /Invalid PDF|FormatError|bad XRef/i.test(String(e?.message)) ? "the PDF looks damaged — try saving it again and re-uploading"
+      : "couldn't read this PDF (" + String(e?.message || e).slice(0, 120) + ")";
+    await changeManifest(project, m => { const f = m.files[key]; if (f) { f.status = "failed"; f.error = msg; } }).catch(() => {});
+    throw e;
+  } finally {
+    progress.delete(id);
+  }
+}
+
+/** After a restart, finish whatever was waiting to be indexed. */
+async function resumeIndexing() {
+  if (!S3) return;
+  try {
+    await storage().list({ maxKeys: 1 });
+    console.log("manuals: bucket reachable");
+  } catch (e) {
+    console.error("manuals: can't reach the bucket:", s3err(e));
+  }
+  for (const project of PROJECTS) {
+    try {
+      const m = await readManifest(project);
+      for (const [key, f] of Object.entries(m.files)) if (f.status === "queued" || f.status === "indexing") enqueue(project, key);
+    } catch (e: any) {
+      console.error(`manuals: couldn't read ${project}'s manifest:`, s3err(e));
+    }
+  }
+}
+
+/* ---------- page images: drawn here so the phone only gets a picture ---------- */
+
+const AREAS: Record<string, number[]> = {
+  "whole": [0, 0, 1, 1], "top": [0, 0, 1, 0.55], "bottom": [0, 0.45, 1, 1], "left": [0, 0, 0.55, 1], "right": [0.45, 0, 1, 1],
+  "top-left": [0, 0, 0.55, 0.55], "top-right": [0.45, 0, 1, 0.55], "bottom-left": [0, 0.45, 0.55, 1], "bottom-right": [0.45, 0.45, 1, 1],
+};
+
+/** Open PDFs, the most recently used kept (each one is the whole file in memory). */
+const docCache = {
+  max: 2,
+  open: new Map<string, { at: number; p: Promise<any> }>(),
+  get(project: string, key: string): Promise<any> {
+    const id = project + "/" + key;
+    const hit = this.open.get(id);
+    if (hit) { hit.at = Date.now(); return hit.p; }
+    const p = (async () => {
+      let data: Uint8Array;
+      try {
+        data = new Uint8Array(await storage().file(pdfPath(project, key)).arrayBuffer());
+      } catch (e) {
+        if (isMissing(e)) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
+        throw e;
+      }
+      return await pdfjs.getDocument({ data, ...PDF_OPTS }).promise;
+    })();
+    p.catch(() => this.open.delete(id));
+    this.open.set(id, { at: Date.now(), p });
+    while (this.open.size > this.max) {
+      const oldest = [...this.open.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      this.forget(oldest[0]);
+    }
+    return p;
+  },
+  forget(id: string) {
+    const e = this.open.get(id);
+    if (!e) return;
+    this.open.delete(id);
+    e.p.then(d => d.destroy()).catch(() => {});
+  },
+};
+
+/** Recently drawn images, up to about 64 MB. */
+const imageCache = {
+  bytes: 0,
+  map: new Map<string, Uint8Array>(),
+  get(k: string) { const v = this.map.get(k); if (v) { this.map.delete(k); this.map.set(k, v); } return v; },
+  put(k: string, v: Uint8Array) {
+    this.map.set(k, v);
+    this.bytes += v.length;
+    for (const [old, b] of this.map) { if (this.bytes <= 64 * MB) break; this.map.delete(old); this.bytes -= b.length; }
+  },
+};
+
+let drawing = 0;
+const drawWaiters: (() => void)[] = [];
+async function drawSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (drawing >= 2) await new Promise<void>(r => drawWaiters.push(r));
+  drawing++;
+  try { return await fn(); } finally { drawing--; drawWaiters.shift()?.(); }
+}
+
+async function renderPage(pdf: any, n: number, opts: { w?: number; max?: number; area: string }) {
+  const page = await pdf.getPage(n);
+  try {
+    const box = AREAS[opts.area] || AREAS.whole;
+    const base = page.getViewport({ scale: 1 });
+    const regionW = base.width * (box[2] - box[0]), regionH = base.height * (box[3] - box[1]);
+    let scale = opts.max ? opts.max / Math.max(regionW, regionH) : (opts.w || 1200) / regionW;
+    scale = Math.min(scale, 8, 3000 / regionW, 4000 / regionH, Math.sqrt(9e6 / (regionW * regionH)));
+    const vp = page.getViewport({ scale });
+    const w = Math.max(1, Math.round(regionW * scale)), h = Math.max(1, Math.round(regionH * scale));
+    const canvas = createCanvas(w, h);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    await page.render({ canvas, canvasContext: ctx, viewport: vp,
+                        transform: [1, 0, 0, 1, -box[0] * vp.width, -box[1] * vp.height] } as any).promise;
+    return { jpeg: new Uint8Array(await canvas.encode("jpeg", 82)), w, h };
+  } finally {
+    page.cleanup();
+  }
+}
+
+let pageDay = "";
+const pagesByUser = new Map<string, number>();
+function countPage(who: Who) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== pageDay) { pageDay = today; pagesByUser.clear(); }
+  const k = who.project + "/" + who.uid;
+  const n = pagesByUser.get(k) || 0;
+  if (n >= PAGES_PER_USER) throw new HttpError(429, "limit", "You've opened a lot of pages today — the limit resets at midnight UTC.");
+  pagesByUser.set(k, n + 1);
+}
+
+async function pageImage(req: Request, url: URL, who: Who, key: string, n: number) {
+  const f = (await readManifest(who.project)).files[key];
+  if (!f) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
+  if (f.pages && (n < 1 || n > f.pages)) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${f.pages} pages.`);
+  const area = AREAS[url.searchParams.get("area") || ""] ? url.searchParams.get("area")! : "whole";
+  const clamp = (v: string | null, lo: number, hi: number) => v && Number(v) > 0 ? Math.round(Math.min(hi, Math.max(lo, Number(v)))) : 0;
+  const w = clamp(url.searchParams.get("w"), 200, 3000), max = clamp(url.searchParams.get("max"), 200, 3000);
+  const ck = `${who.project}/${key}/${n}/${w}/${max}/${area}`;
+  let jpeg = imageCache.get(ck);
+  if (!jpeg) {
+    countPage(who);
+    jpeg = await drawSlot(async () => {
+      const pdf = await docCache.get(who.project, key);
+      if (n < 1 || n > pdf.numPages) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${pdf.numPages} pages.`);
+      return (await renderPage(pdf, n, { w: w || undefined, max: max || undefined, area })).jpeg;
+    });
+    imageCache.put(ck, jpeg);
+  }
+  return new Response(jpeg, { headers: { ...cors(req), "content-type": "image/jpeg", "cache-control": "private, max-age=2592000, immutable" } });
+}
+
+async function pageText(req: Request, who: Who, key: string) {
+  const f = (await readManifest(who.project)).files[key];
+  if (!f) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
+  if (f.status !== "ready" || !f.ver) throw new HttpError(409, "notready", "That PDF hasn't been read yet.");
+  const gz = await storage().file(textPath(who.project, key, f.ver)).arrayBuffer();
+  return new Response(gz, { headers: { ...cors(req), "content-type": "application/json", "content-encoding": "gzip",
+    "cache-control": "private, max-age=31536000, immutable", "x-index-version": f.ver } });
+}
+
+/** A short-lived link to the whole PDF, straight from the bucket (for a computer, or to download). */
+async function fileLink(who: Who, key: string) {
+  const f = (await readManifest(who.project)).files[key];
+  if (!f) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
+  return { name: f.name, size: f.size, url: storage().file(pdfPath(who.project, key)).presign({ expiresIn: 3600, method: "GET" }) };
+}
+
+async function manuals(req: Request, url: URL): Promise<Response> {
+  checkOrigin(req);
+  const who = await whoIs(req);
+  storage();
+  const parts = url.pathname.split("/").filter(Boolean);   // ["manuals", ...]
+  const key = parts[2] || "";
+  const keyOk = () => { if (!KEY_RE.test(key)) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage."); };
+  const m = req.method;
+  if (m === "GET" && parts.length === 1) {
+    return json(req, 200, { files: publicFiles(who.project, await readManifest(who.project)), role: who.role });
+  }
+  if (m === "POST" && parts[1] === "upload" && parts.length === 2) return json(req, 200, await upload(req, url, who));
+  if (m === "POST" && parts[1] === "import" && parts.length === 2) return json(req, 200, await importFromFirebase(req, who));
+  if (parts[1] === "file" && parts.length === 3) {
+    keyOk();
+    if (m === "GET") return json(req, 200, await fileLink(who, key));
+    if (m === "DELETE") return json(req, 200, await removeFile(key, who));
+  }
+  if (m === "POST" && parts[1] === "reindex" && parts.length === 3) {
+    keyOk();
+    admin(who);
+    const ok = await changeManifest(who.project, mm => { const f = mm.files[key]; if (f) { f.status = "queued"; f.error = ""; } return !!f; });
+    if (!ok) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage.");
+    enqueue(who.project, key);
+    return json(req, 200, { queued: key });
+  }
+  if (m === "GET" && parts[1] === "text" && parts.length === 3) { keyOk(); return await pageText(req, who, key); }
+  if (m === "GET" && parts[1] === "page" && parts.length === 4) {
+    keyOk();
+    const n = Number(parts[3]);
+    if (!Number.isInteger(n) || n < 1) throw new HttpError(404, "nopage", "No such page.");
+    return await pageImage(req, url, who, key, n);
+  }
+  throw new HttpError(404, "notfound", "Not found.");
+}
+
 Bun.serve({
   port: Number(Bun.env.PORT || 3000),
   idleTimeout: 255,
+  maxRequestBodySize: MAX_PDF + 4 * MB,
   async fetch(req) {
     const url = new URL(req.url);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(req) });
     try {
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
-        return json(req, 200, { ok: true, name: "athena", model: MODEL, keySet: !!env("ANTHROPIC_API_KEY") });
+        return json(req, 200, { ok: true, name: "athena", model: MODEL, keySet: !!env("ANTHROPIC_API_KEY"), storage: !!S3 });
       }
       if (req.method === "POST" && url.pathname === "/ask") return await ask(req);
+      if (url.pathname === "/manuals" || url.pathname.startsWith("/manuals/")) return await manuals(req, url);
       return json(req, 404, { code: "notfound", message: "Not found." });
     } catch (e: any) {
       if (e instanceof HttpError) return json(req, e.status, { code: e.code, message: e.message });
-      console.error(e);
+      console.error(req.method, url.pathname, s3err(e));
       return json(req, 500, { code: "error", message: "Something went wrong — try again." });
     }
   },
 });
-console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")}`);
+console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"}`);
+resumeIndexing();

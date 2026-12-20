@@ -2,9 +2,9 @@
 
 Athena is the tracker's voice assistant. This folder is her server: one file, `athena.ts`,
 deployed as a **Railway Function** (Bun) in the Railway project `phoenix-athena`, service `athena`,
-at https://athena-production-33239203.up.railway.app.
+at https://athena-production-33239203.up.railway.app. The same server also holds the manuals.
 
-What it does:
+What it does for Athena:
 
 - Checks the caller's Firebase sign-in and that their tracker account is active staff
   (admin, supervisor or mechanic, not disabled).
@@ -13,16 +13,37 @@ What it does:
 - Web search and web fetch run at Anthropic. The manual and log-book tools run in the app,
   on the phone, using the manual search index.
 
+What it does for the manuals (PDFs):
+
+- The manuals and reference PDFs are kept in the private Railway bucket `manuals` (same project),
+  one folder per tracker: `<firebase project>/files/…`. They are never in this public repo.
+- Admins upload PDFs from the tracker (Reference tab), or copy the ones already in Firebase
+  Storage with **Move PDFs from Firebase to Railway**. The Firebase copies are left as they are.
+- The server reads every page's text once, in the background (that is the search index), and
+  draws single pages as pictures for the tracker's page viewer and for Athena — a phone never
+  has to open a whole 70 MB PDF.
+- Sign-in and the log book stay in Firebase (they work offline).
+
+Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
+`GET /manuals` (list), `POST /manuals/upload?name=`, `POST /manuals/import` (from Firebase Storage),
+`GET /manuals/text/<key>` (page text), `GET /manuals/page/<key>/<n>?w=|max=&area=` (page picture),
+`GET /manuals/file/<key>` (1-hour link to the whole PDF), `POST /manuals/reindex/<key>`,
+`DELETE /manuals/file/<key>`.
+
 ## Setup
 
 1. Get a Claude API key: Claude Console (console.anthropic.com) → API keys. Add credit to the account.
 2. Railway → project `phoenix-athena` → service `athena` → Variables → add `ANTHROPIC_API_KEY`.
    Railway restarts the service by itself.
 3. Open Athena in the tracker. If the key is missing, she says so when she opens.
+4. The manuals bucket is linked with reference variables on the `athena` service:
+   `S3_BUCKET=${{manuals.BUCKET}}`, `S3_ACCESS_KEY_ID=${{manuals.ACCESS_KEY_ID}}`,
+   `S3_SECRET_ACCESS_KEY=${{manuals.SECRET_ACCESS_KEY}}`, `S3_ENDPOINT=${{manuals.ENDPOINT}}`,
+   `S3_REGION=${{manuals.REGION}}`. The log says `manuals: bucket reachable` when it works.
 
 Optional variables: `ATHENA_MODEL` (default `claude-opus-5-5`), `ATHENA_EFFORT` (default `medium`),
 `DAILY_REQUESTS_PER_USER` (default 400), `DAILY_REQUESTS_TOTAL` (default 3000),
-`FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`.
+`DAILY_PAGES_PER_USER` (default 3000 page pictures), `FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`.
 
 ## Changing it
 
