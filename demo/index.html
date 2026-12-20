@@ -762,6 +762,7 @@
   .ath-opts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #555; margin-bottom: 6px; }
   .ath-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
   .ath-opts label[hidden] { display: none; }
+  .ath-opts select { font: inherit; font-size: 12px; max-width: 190px; padding: 2px 4px; border: 1px solid #ccd3db; border-radius: 6px; background: #fff; color: #333; }
   .ath-status { margin-left: auto; color: var(--navy); font-weight: 600; }
   .ath-input { display: flex; align-items: flex-end; gap: 6px; }
   .ath-input textarea {
@@ -1854,7 +1855,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
-          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -3722,15 +3723,19 @@ const Athena = {
       text.placeholder = "Ask Athena… (use your keyboard's 🎤 to talk)";
     }
     if (window.speechSynthesis) {
-      const pick = () => {
-        const vs = speechSynthesis.getVoices().filter(v => /^en(-|_|$)/i.test(v.lang));
-        const pref = ["Samantha", "Ava", "Allison", "Susan", "Zoe", "Google US English", "Microsoft Aria", "Microsoft Jenny", "Karen", "Serena", "Zira"];
-        this._voice = pref.map(n => vs.find(v => v.name.includes(n))).find(Boolean) || vs.find(v => /en-US/i.test(v.lang)) || vs[0] || null;
-      };
-      pick();
-      speechSynthesis.addEventListener?.("voiceschanged", pick);
+      const sel = document.getElementById("ath-voice");
+      const fill = () => this._fillVoices();
+      fill();
+      speechSynthesis.addEventListener?.("voiceschanged", fill);
+      sel.addEventListener("change", () => {
+        localStorage.setItem("athena.voice", sel.value);
+        this._pickVoice();
+        this._unlockSpeech();
+        this.speak("Hi, I'm Athena. This is how I'll sound on this device.", true);
+      });
     } else {
       document.getElementById("ath-speak-wrap").hidden = true;
+      document.getElementById("ath-voice-wrap").hidden = true;
     }
     document.getElementById("ath-log").addEventListener("click", (ev) => {
       const ex = ev.target.closest("[data-ath-ask]");
@@ -3772,8 +3777,56 @@ const Athena = {
     try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (_) {}
   },
 
-  speak(text) {
-    if (!window.speechSynthesis || !document.getElementById("ath-speak")?.checked || !text) { this._afterSpeech(); return; }
+  /* The device's English voices, best first: Premium, then natural/Enhanced ones, then the rest.
+     Joke and robotic voices are left out. */
+  _voiceList() {
+    const junk = /^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)\b/i;
+    const seen = new Set();
+    return speechSynthesis.getVoices()
+      .filter(v => /^en(-|_|$)/i.test(v.lang) && !junk.test(v.name))
+      .filter(v => { const k = v.voiceURI || v.name; if (seen.has(k)) return false; seen.add(k); return true; })
+      .map(v => ({ v, q: this._voiceQuality(v) }))
+      .sort((a, b) => b.q - a.q || a.v.name.localeCompare(b.v.name))
+      .map(x => x.v);
+  },
+  _voiceQuality(v) {
+    const id = (v.name + " " + (v.voiceURI || "")).toLowerCase();
+    let q = 0;
+    if (/premium/.test(id)) q += 300;
+    else if (/natural/.test(id)) q += 250;
+    else if (/enhanced/.test(id)) q += 200;
+    else if (/google/.test(id)) q += 100;
+    if (/^en[-_]us/i.test(v.lang)) q += 20;
+    const i = ["ava", "zoe", "evan", "samantha", "allison", "susan", "aria", "jenny"].findIndex(n => id.includes(n));
+    if (i >= 0) q += 10 - i;
+    return q;
+  },
+  _voiceLabel(v) {
+    let n = v.name;
+    const id = (v.voiceURI || "").toLowerCase();
+    if (!/premium|enhanced/i.test(n)) { if (/premium/.test(id)) n += " (Premium)"; else if (/enhanced/.test(id)) n += " (Enhanced)"; }
+    return n + (/^en[-_]us/i.test(v.lang) ? "" : " · " + v.lang.replace("_", "-"));
+  },
+  _fillVoices() {
+    const sel = document.getElementById("ath-voice");
+    if (!sel) return;
+    const list = this._voiceList();
+    this._voices = list;
+    const saved = localStorage.getItem("athena.voice") || "";
+    sel.textContent = "";
+    sel.add(new Option(list[0] ? `Auto: ${this._voiceLabel(list[0])}` : "Device default", ""));
+    for (const v of list) sel.add(new Option(this._voiceLabel(v), v.voiceURI || v.name));
+    sel.value = list.some(v => (v.voiceURI || v.name) === saved) ? saved : "";
+    this._pickVoice();
+  },
+  _pickVoice() {
+    const want = localStorage.getItem("athena.voice") || "";
+    const list = this._voices || [];
+    this._voice = (want && list.find(v => (v.voiceURI || v.name) === want)) || list[0] || null;
+  },
+
+  speak(text, sample = false) {
+    if (!window.speechSynthesis || (!sample && !document.getElementById("ath-speak")?.checked) || !text) { if (!sample) this._afterSpeech(); return; }
     this.stopSpeaking();
     const parts = String(text).replace(/https?:\/\/\S+/g, "").match(/[^.!?]+[.!?]*/g) || [text];
     this._speaking = true;
@@ -3784,7 +3837,7 @@ const Athena = {
       u.lang = (this._voice && this._voice.lang) || "en-US";
       u.rate = 1.0;
       if (i === parts.length - 1) {
-        u.onend = () => { this._speaking = false; this._setState(""); this._afterSpeech(); };
+        u.onend = () => { this._speaking = false; this._setState(""); if (!sample) this._afterSpeech(); };
         u.onerror = () => { this._speaking = false; this._setState(""); };
       }
       speechSynthesis.speak(u);
@@ -9228,6 +9281,7 @@ document.addEventListener("DOMContentLoaded", () => {
   <div class="ath-foot">
     <div class="ath-opts">
       <label id="ath-speak-wrap"><input type="checkbox" id="ath-speak" checked> 🔊 Read answers aloud</label>
+      <label id="ath-voice-wrap" title="Athena's voice on this device. For a more natural voice, download a Premium voice in Settings → Accessibility → Spoken Content (iPhone: Voices; Mac: the ⓘ next to System voice).">Voice <select id="ath-voice" aria-label="Athena's voice"></select></label>
       <label id="ath-hands-wrap" title="After each answer Athena listens again. Say “thanks” or “stop” to end."><input type="checkbox" id="ath-hands"> Hands-free</label>
       <span class="ath-status" id="ath-status"></span>
     </div>
