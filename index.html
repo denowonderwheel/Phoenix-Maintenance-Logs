@@ -1454,13 +1454,14 @@
         <div class="label" style="margin-bottom: 6px;">Manual search — page index for the Search tab</div>
         <p style="font-size: 12px; margin: 4px 0 10px; color: #444;">
           Reads every page of the manual and the reference documents above, so anyone can search them from the <b>Search</b> tab
-          (words, part numbers, bolt sizes, section numbers). Build it on a computer — the PDFs are big — and keep this page open until it says
-          <b>saved</b>. Rebuild whenever you upload, replace or add a PDF. Pages that are only a drawing or a scan have no text to search.
+          (words, part numbers, bolt sizes, section numbers). Works on a phone: use Wi-Fi, keep the screen on and stay on this page while it works.
+          Each PDF is saved as soon as it's read — if it gets interrupted, tap the button again and it carries on where it stopped.
+          After you upload, replace or add a PDF, tap <b>Update search index</b>: only that PDF is read again.
+          Pages that are only a drawing or a scan have no text to search.
         </p>
         <div id="ms-admin"></div>
       </div>
     </div>
-
     <!-- ====== PARTS CATALOG EDITOR (admin only) ====== -->
     <div class="admin-only">
       <div class="tile" style="margin-top: 12px; border-color: var(--navy);">
@@ -1729,7 +1730,7 @@
         <ul>
           <li>Blue § numbers (like <b>4.2.2</b>) open the Vekoma manual at the right page.</li>
           <li>Admins can upload the manual to the cloud (Reference → Settings → <b>Upload PDF…</b> → Save) so § links work on every device.</li>
-          <li>After uploading or replacing a PDF, an admin rebuilds the search index: Reference → <b>Manual search</b> → <b>Rebuild search index</b> (on a computer; keep the page open until it says saved).</li>
+          <li>After uploading or replacing a PDF, an admin taps <b>Update search index</b> (Reference → <b>Manual search</b>, or the button on the Search tab). It works on a phone — use Wi-Fi and keep the screen on; if it's interrupted, tap it again and it carries on.</li>
           <li>The <b>technician roster</b> is who appears in the signature picker — a technician doesn't need a login to be on it.</li>
         </ul>
 
@@ -3186,6 +3187,8 @@ async function msExtractPages(data, onProgress) {
   return pages;
 }
 
+/** Download a PDF into one buffer (no second copy — phones are short of memory).
+ *  onProgress(bytesSoFar, totalBytes) */
 async function msDownload(url, onProgress) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(res.status === 403 || res.status === 404
@@ -3194,19 +3197,21 @@ async function msDownload(url, onProgress) {
   const total = Number(res.headers.get("content-length")) || 0;
   if (!res.body || !total) return new Uint8Array(await res.arrayBuffer());
   const reader = res.body.getReader();
-  const parts = [];
+  let out = new Uint8Array(total);
   let got = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    parts.push(value);
+    if (got + value.length > out.length) {   // the server sent more than it said
+      const bigger = new Uint8Array(Math.max(Math.ceil(out.length * 1.5), got + value.length));
+      bigger.set(out.subarray(0, got));
+      out = bigger;
+    }
+    out.set(value, got);
     got += value.length;
-    if (onProgress) onProgress(got / total);
+    if (onProgress) onProgress(got, Math.max(total, got));
   }
-  const out = new Uint8Array(got);
-  let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
+  return got === out.length ? out : out.subarray(0, got);
 }
 
 async function msGzip(str) {
@@ -3251,40 +3256,80 @@ async function msPackChunks(pages) {
   return out;
 }
 
-/** Save a freshly built index. Parts are written before the manifest, so a
- *  phone never sees a manifest that points at parts that aren't there yet. */
-async function msSaveIndex(docsMeta, pages, onStep) {
-  const version = Date.now().toString(36);
+/* ---------- saving the index ----------
+ * settings/searchIndex is the list of indexed documents. Each document's pages
+ * are saved on their own (settings/searchIndex-<doc>-<version>-<n>), right after
+ * that PDF is read — so an interrupted build keeps what it finished, and adding
+ * or replacing one PDF only re-reads that one. */
+
+const MS_FORMAT = 2;
+
+function msChunkId(key, ver, n) {
+  return MS_CHUNK_PREFIX + String(key).replace(/[^A-Za-z0-9_-]/g, "_") + "-" + ver + "-" + n;
+}
+
+/** Save one document's pages ([{ p, t, h, pic }]); returns the ids of the parts written. */
+async function msWriteDocChunks(key, ver, pages, onStep) {
   const chunks = await msPackChunks(pages);
-  let prevChunks = 0;
-  try {
-    const prev = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
-    if (prev.exists()) prevChunks = Number(prev.data().chunks) || 0;
-  } catch (_) {}
+  const ids = [];
   for (let i = 0; i < chunks.length; i++) {
     if (onStep) onStep(i + 1, chunks.length);
+    const id = msChunkId(key, ver, i);
     const c = chunks[i];
-    await setDoc(doc(db, "settings", MS_CHUNK_PREFIX + i), c.gz
-      ? { version, part: i, gz: Bytes.fromUint8Array(c.gz) }
-      : { version, part: i, json: c.json });
+    await setDoc(doc(db, "settings", id), c.gz
+      ? { version: ver, key, part: i, gz: Bytes.fromUint8Array(c.gz) }
+      : { version: ver, key, part: i, json: c.json });
+    ids.push(id);
   }
-  const totalPages = pages.length;
-  const picturePages = pages.filter(p => p.pic).length;
+  return ids;
+}
+
+/** The saved list of indexed documents, straight from the server (null = none). */
+async function msReadManifest() {
+  const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
+  return snap.exists() ? snap.data() : null;
+}
+
+/** Write the list of indexed documents. Every part it names must already be saved. */
+async function msWriteManifest(docs) {
+  const version = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const totalPages = docs.reduce((n, d) => n + (Number(d.pages) || 0), 0);
+  const picturePages = docs.reduce((n, d) => n + (Number(d.picturePages) || 0), 0);
   await setDoc(doc(db, "settings", MS_MANIFEST_ID), {
-    format: 1,
+    format: MS_FORMAT,
     version,
-    chunks: chunks.length,
-    docs: docsMeta,
+    docs,
     totalPages,
     picturePages,
     builtAt: serverTimestamp(),
     builtBy: (Auth.profile && Auth.profile.uid) || "",
     builtByName: (Auth.profile && (Auth.profile.displayName || Auth.profile.email)) || "",
   });
-  for (let i = chunks.length; i < prevChunks; i++) {
-    try { await deleteDoc(doc(db, "settings", MS_CHUNK_PREFIX + i)); } catch (_) {}
+  return { version, totalPages, picturePages };
+}
+
+async function msDeleteChunks(ids) {
+  for (const id of ids || []) {
+    try { await deleteDoc(doc(db, "settings", id)); } catch (_) { /* already gone */ }
   }
-  return { version, chunks: chunks.length, totalPages, picturePages };
+}
+
+/** Read one saved part, from this device's cache when it's the right version. */
+async function msReadChunk(id, version) {
+  const ref = doc(db, "settings", id);
+  let data = null;
+  try {
+    const c = await getDocFromCache(ref);
+    if (c.exists() && c.data().version === version) data = c.data();
+  } catch (_) { /* not on this device yet */ }
+  if (!data) {
+    const s = await getDoc(ref);
+    data = s.exists() ? s.data() : null;
+  }
+  if (!data || data.version !== version) {
+    throw new Error("the index is being updated right now — try again in a minute");
+  }
+  return JSON.parse(data.gz ? await msGunzip(data.gz.toUint8Array()) : data.json);
 }
 
 /* ---------- loading the index on any device ---------- */
@@ -3296,6 +3341,7 @@ const ManualSearch = {
   error: null,
   _loading: null,
   _checkedAt: 0,
+  _docPages: new Map(),   // "key@docVersion" → pages, so an update only loads what changed
 
   /** Load (or refresh) the index. Resolves to the engine, or null when no index exists. */
   ensure({ force = false } = {}) {
@@ -3308,32 +3354,35 @@ const ManualSearch = {
       try {
         const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
         this._checkedAt = Date.now();
-        if (!snap.exists()) {
+        const man = snap.exists() ? snap.data() : null;
+        if (!man || !(man.docs || []).length) {
           this.manifest = null; this.engine = null; this.state = "none"; this.error = null;
           return null;
         }
-        const man = snap.data();
         if (this.engine && this.manifest && this.manifest.version === man.version) {
           this.manifest = man; this.state = "ready";
           return this.engine;
         }
         const pages = [];
-        for (let i = 0; i < (Number(man.chunks) || 0); i++) {
-          const ref = doc(db, "settings", MS_CHUNK_PREFIX + i);
-          let data = null;
-          try {
-            const c = await getDocFromCache(ref);
-            if (c.exists() && c.data().version === man.version) data = c.data();
-          } catch (_) { /* not on this device yet */ }
-          if (!data) {
-            const s = await getDoc(ref);
-            data = s.exists() ? s.data() : null;
+        if (man.format === MS_FORMAT) {
+          const keep = new Map();
+          for (let di = 0; di < man.docs.length; di++) {
+            const d = man.docs[di];
+            const cacheKey = d.key + "@" + d.docVersion;
+            let got = this._docPages.get(cacheKey);
+            if (!got) {
+              got = [];
+              for (const id of d.chunks || []) for (const pg of await msReadChunk(id, d.docVersion)) got.push(pg);
+            }
+            keep.set(cacheKey, got);
+            for (const pg of got) pages.push({ d: di, p: pg.p, t: pg.t, h: pg.h, pic: pg.pic });
           }
-          if (!data || data.version !== man.version) {
-            throw new Error("the index is being rebuilt right now — try again in a minute");
+          this._docPages = keep;
+        } else {
+          // Index saved by the first version of this feature: one set of parts for everything.
+          for (let i = 0; i < (Number(man.chunks) || 0); i++) {
+            for (const pg of await msReadChunk(MS_CHUNK_PREFIX + i, man.version)) pages.push(pg);
           }
-          const json = data.gz ? await msGunzip(data.gz.toUint8Array()) : data.json;
-          for (const pg of JSON.parse(json)) pages.push(pg);
         }
         this.engine = new MsEngine(man.docs || [], pages);
         this.manifest = man;
@@ -3356,7 +3405,6 @@ const ManualSearch = {
   invalidate() { this._checkedAt = 0; },
 };
 window.ManualSearch = ManualSearch;
-
 const App = {
   state: { history: [], inspections: {}, technicians: [], reminders: [], users: [], settings: {}, invites: [], referenceDocs: [], parts: [], partsCatalog: [] },
   _unsub: [],
@@ -6341,7 +6389,8 @@ const App = {
     if (ManualSearch.state === "none") {
       return { count: 0, summary: "manuals not indexed yet",
         html: wrap(`<div class="ms-info">The manuals haven't been indexed for searching yet.${Auth.isAdmin()
-          ? ` Build the index on the <b>Reference</b> tab → <b>Manual search</b>.`
+          ? `<div style="margin-top:8px;"><button class="primary" data-ms-act="build">Build it now</button></div>
+             <div style="font-size:12px;color:#666;margin-top:6px;">Works on a phone — use Wi-Fi and keep the screen on. (Same as Reference tab → Manual search.)</div>`
           : ` Ask an admin to build it (Reference tab → Manual search).`}</div>`) };
     }
     if (ManualSearch.state === "error" || !ManualSearch.engine) {
@@ -6429,6 +6478,7 @@ const App = {
       if (!btn || btn.tagName === "SELECT") return;
       const act = btn.dataset.msAct;
       if (act === "more") { this._msShown += 10; this._msRerun(); }
+      else if (act === "build") { this.msBuildFromSearch(); }
       else if (act === "retry") { ManualSearch.state = "idle"; this._msLoad(true); this._msRerun(); }
       else if (act === "page") {
         const card = btn.closest(".ms-hit");
@@ -6506,15 +6556,17 @@ const App = {
     }
     const esc = (s) => this.escape(s);
     const man = this._msAdminManifest;
+    const current = !!man && man.format === MS_FORMAT;
     const indexed = new Map(((man && man.docs) || []).map(d => [d.key, d]));
 
     let status;
-    if (man) {
+    if (man && (man.docs || []).length) {
       const when = man.builtAt && man.builtAt.toDate ? man.builtAt.toDate().toLocaleString() : "recently";
       status = `<b>Index in use:</b> ${(man.docs || []).length} document${(man.docs || []).length === 1 ? "" : "s"}, ` +
         `${Number(man.totalPages || 0).toLocaleString()} pages` +
         (man.picturePages ? ` (${Number(man.picturePages).toLocaleString()} have little or no text — drawings or scans)` : "") +
-        ` · built ${esc(when)}${man.builtByName ? ` by ${esc(man.builtByName)}` : ""}.`;
+        ` · updated ${esc(when)}${man.builtByName ? ` by ${esc(man.builtByName)}` : ""}.` +
+        (current ? "" : ` <br>It was saved by an older version of this page — press <b>Update</b> once to convert it.`);
     } else {
       status = `<b>No index yet.</b> The Search tab can't search the manuals until you build one.`;
     }
@@ -6525,12 +6577,15 @@ const App = {
       const was = indexed.get(d.key);
       let note;
       if (d.dupOf) note = "Same PDF as the manual — searched once, as the manual.";
-      else if (st.status[d.key]) note = st.status[d.key];
+      else if (st.status[d.key] && (st.busy || st.status[d.key].path === (d.path || ""))) note = st.status[d.key].html;
+      else if (st.skip[d.key]) note = was ? "Unticked — will be taken out of the index." : "Unticked — won't be indexed.";
       else if (!was) note = "Not in the index yet.";
-      else if (was.source && was.source !== d.path) note = "⚠ PDF changed since the index was built — rebuild.";
-      else note = `In the index · ${Number(was.pages || 0).toLocaleString()} pages`;
+      else if (!current) note = "In the old index — will be re-read.";
+      else if ((was.path || "") !== (d.path || "")) note = "⚠ PDF changed since it was indexed — will be re-read.";
+      else note = `✓ In the index · ${Number(was.pages || 0).toLocaleString()} pages` +
+        (was.file ? ` (read from ${esc(was.file)})` : "");
       const src = file
-        ? `📄 From this computer: ${esc(file.name)} (${(file.size / 1048576).toFixed(1)} MB)
+        ? `📄 From this device: ${esc(file.name)} (${(file.size / 1048576).toFixed(1)} MB)
            <button class="ghost" data-key="${k}" onclick="App.msClearFile(this)" ${st.busy ? "disabled" : ""}>Use the tracker's copy</button>`
         : esc(this._msShortSource(d.path));
       return `<div class="ms-admin-row">
@@ -6538,22 +6593,25 @@ const App = {
                aria-label="Include ${esc(d.title)}" style="margin-top:2px;">
         <div class="ms-doc"><div class="t">${esc(d.title)}${d.note ? ` <span style="font-weight:400;color:#777;">— ${esc(d.note)}</span>` : ""}</div><div class="s">${src}</div></div>
         <div class="ms-state" id="ms-state-${k.replace(/[^A-Za-z0-9_-]/g, "_")}">${note}</div>
-        ${d.dupOf ? "" : `<button class="ghost" data-key="${k}" onclick="App.msPickFile(this)" ${st.busy ? "disabled" : ""}>Use a file from this computer…</button>`}
+        ${d.dupOf ? "" : `<button class="ghost" data-key="${k}" onclick="App.msPickFile(this)" ${st.busy ? "disabled" : ""}>Pick the PDF from this device…</button>`}
       </div>`;
     }).join("");
 
+    const hasIndex = !!(man && (man.docs || []).length);
     host.innerHTML = `
       <div class="ms-admin-status">${status}</div>
       <div>${rows}</div>
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
-        <button class="primary" onclick="App.msBuildIndex()" ${st.busy ? "disabled" : ""}>${st.busy ? "Building…" : (man ? "Rebuild search index" : "Build search index")}</button>
+        <button class="primary" onclick="App.msBuildIndex()" ${st.busy ? "disabled" : ""}>${st.busy ? "Working…" : (hasIndex ? "Update search index" : "Build search index")}</button>
+        ${hasIndex ? `<button class="ghost" onclick="App.msBuildIndex({ all: true })" ${st.busy ? "disabled" : ""}>Re-read everything</button>` : ""}
       </div>
       <div class="ms-admin-msg" id="ms-admin-msg">${st.msg || ""}</div>`;
   },
 
-  _msSetRowState(key, html) {
+  /** Show a row's progress or result. It's kept until that row's PDF changes. */
+  _msSetRowState(key, html, path = "") {
     const st = this._msAdmin;
-    st.status[key] = html;
+    st.status[key] = { html, path };
     const el = document.getElementById("ms-state-" + key.replace(/[^A-Za-z0-9_-]/g, "_"));
     if (el) el.innerHTML = html;
   },
@@ -6568,6 +6626,8 @@ const App = {
     const st = this._msAdmin;
     if (!st || st.busy) return;
     st.skip[box.dataset.key] = !box.checked;
+    delete st.status[box.dataset.key];
+    this.renderManualSearchAdmin();
   },
 
   msPickFile(btn) {
@@ -6585,23 +6645,102 @@ const App = {
     this.renderManualSearchAdmin();
   },
 
-  async msBuildIndex() {
+  /** From the Search tab's "not indexed yet" box: go to the builder and start it. */
+  msBuildFromSearch() {
+    this.goTab("ref");
+    setTimeout(() => {
+      const el = document.getElementById("ms-admin");
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      this.msBuildIndex();
+    }, 150);
+  },
+
+  _msRulesHelp() {
+    return `<span style="color:#C62828;">Firestore's rules didn't allow saving the index.</span>
+      In the Firebase console → Firestore Database → Rules, let admins write the <code>settings</code> documents and signed-in staff read them, e.g.:
+      <pre>match /settings/{docId} {
+  allow read: if isStaff();
+  allow write: if isAdmin();
+}</pre>(Use the same helper names your rules already have.) Publish, then press the button again.`;
+  },
+
+  /** Read the PDFs that are new or changed and save each one as soon as it's read.
+   *  { all: true } re-reads every ticked PDF. Safe to stop and start again. */
+  async msBuildIndex({ all = false } = {}) {
     if (!Auth.isAdmin()) { alert("Admins only."); return; }
+    if (!this._msAdmin) this.renderManualSearchAdmin();
     const st = this._msAdmin;
     if (!st || st.busy) return;
-    const docs = this._msSourceDocs().filter(d => !d.dupOf && !st.skip[d.key]);
-    if (!docs.length) { this._msSetMsg("Tick at least one document to index."); return; }
+    const esc = (s) => this.escape(s);
+    const sources = this._msSourceDocs().filter(d => !d.dupOf);
+    const order = new Map(sources.map((d, i) => [d.key, i]));
+    const wanted = sources.filter(d => !st.skip[d.key]);
+    const wantedKeys = new Set(wanted.map(d => d.key));
+    if (!wanted.length) { this._msSetMsg("Tick at least one document to index."); return; }
+
     st.busy = true;
     st.status = {};
     st.msg = "";
     this.renderManualSearchAdmin();
-    const esc = (s) => this.escape(s);
-    const metas = [];
-    const pages = [];
-    const failed = [];
+
+    // Keep the phone awake, and warn before leaving the page, while this runs.
+    let lock = null;
+    const awake = async () => {
+      try {
+        if (st.busy && !lock && navigator.wakeLock && document.visibilityState === "visible") {
+          lock = await navigator.wakeLock.request("screen");
+          lock.addEventListener("release", () => { lock = null; });
+        }
+      } catch (_) { /* not supported or not allowed — fine */ }
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") awake(); };
+    const onLeave = (ev) => { ev.preventDefault(); ev.returnValue = ""; return ""; };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("beforeunload", onLeave);
+    awake();
+
+    const read = [], failed = [];
+    let denied = false;
     try {
-      for (const d of docs) {
-        const set = (html) => this._msSetRowState(d.key, html);
+      this._msSetMsg("Checking what's already indexed…");
+      const man = await msReadManifest();
+      let oldParts = man && man.format !== MS_FORMAT ? Number(man.chunks) || 0 : 0;
+      let entries = man && man.format === MS_FORMAT ? (man.docs || []).slice() : [];
+      let toDelete = [];
+      for (const e of entries) if (!wantedKeys.has(e.key)) toDelete.push(...(e.chunks || []));
+      const removed = entries.filter(e => !wantedKeys.has(e.key)).map(e => e.title);
+      entries = entries.filter(e => wantedKeys.has(e.key));
+      const byKey = (k) => entries.find(e => e.key === k);
+      const todo = wanted.filter(d => {
+        const e = byKey(d.key);
+        return all || !!st.files[d.key] || !e || !(e.chunks || []).length || (e.path || "") !== (d.path || "");
+      });
+      for (const d of wanted) if (!todo.includes(d)) this._msSetRowState(d.key, `✓ Already indexed · ${Number(byKey(d.key).pages || 0).toLocaleString()} pages`, d.path || "");
+
+      const sortEntries = () => entries.sort((a, b) => (order.get(a.key) ?? 999) - (order.get(b.key) ?? 999));
+      const save = async () => {
+        for (const e of entries) { const s = sources.find(d => d.key === e.key); if (s) e.title = s.title; }
+        sortEntries();
+        await msWriteManifest(entries);
+        await msDeleteChunks(toDelete);
+        toDelete = [];
+        if (oldParts) { await msDeleteChunks(Array.from({ length: oldParts }, (_, i) => MS_CHUNK_PREFIX + i)); oldParts = 0; }
+        ManualSearch.invalidate();
+      };
+
+      if (!todo.length) {
+        if (removed.length || oldParts) await save();
+        this._msSetMsg(removed.length
+          ? `<span style="color:#2E7D32;">✓ Saved.</span> Took ${removed.map(esc).join(", ")} out of the index. Everything else was already up to date.`
+          : `<span style="color:#2E7D32;">✓ Already up to date</span> — nothing new to read. (Use <b>Re-read everything</b> to start over.)`);
+        return;
+      }
+
+      for (let n = 0; n < todo.length; n++) {
+        const d = todo[n];
+        const set = (html) => this._msSetRowState(d.key, html, d.path || "");
+        const step = todo.length > 1 ? `PDF ${n + 1} of ${todo.length}: ` : "";
+        this._msSetMsg(`${step}${esc(d.title)}… keep this page open and the screen on.`);
         try {
           const file = st.files[d.key];
           let bytes;
@@ -6611,59 +6750,65 @@ const App = {
           } else {
             const url = buildPdfUrl(d.path);
             if (!/^https?:\/\//i.test(url)) {
-              throw new Error("this PDF isn't uploaded to the tracker — use “Use a file from this computer…”");
+              throw new Error("this PDF isn't uploaded to the tracker — tap “Pick the PDF from this device…”");
             }
-            set("Downloading… 0%");
-            bytes = await msDownload(url, (fr) => set(`Downloading… ${Math.round(fr * 100)}%`));
+            set("Downloading…");
+            bytes = await msDownload(url, (got, total) =>
+              set(`Downloading… ${(got / 1048576).toFixed(0)} of ${(total / 1048576).toFixed(0)} MB`));
           }
           const sizeBytes = bytes.length;
           set("Opening the PDF…");
-          const got = await msExtractPages(bytes, (n, total) => set(`Reading page ${n} of ${total}…`));
-          const pic = got.filter(p => p.pic).length;
-          const di = metas.length;
-          metas.push({
-            key: d.key, title: d.title, pages: got.length, picturePages: pic, bytes: sizeBytes,
-            source: file ? "" : d.path, file: file ? file.name : "",
-          });
-          for (const p of got) pages.push({ d: di, p: p.p, t: p.t, h: p.h, pic: p.pic });
-          set(`✓ ${got.length} pages read${pic ? ` · ${pic} with little or no text` : ""}`);
+          let pages = await msExtractPages(bytes, (i, total) => set(`Reading page ${i} of ${total}…`));
+          bytes = null;
+          const pic = pages.filter(p => p.pic).length;
+          const ver = Date.now().toString(36);
+          set("Saving…");
+          let ids;
+          try {
+            ids = await msWriteDocChunks(d.key, ver, pages, (i, k) => set(k > 1 ? `Saving… part ${i} of ${k}` : "Saving…"));
+          } catch (e) { if (e && e.code === "permission-denied") denied = true; throw e; }
+          const prev = byKey(d.key);
+          const entry = {
+            key: d.key, title: d.title, pages: pages.length, picturePages: pic, bytes: sizeBytes,
+            path: d.path || "", source: file ? "" : (d.path || ""), file: file ? file.name : "",
+            docVersion: ver, chunks: ids, readAt: Date.now(),
+          };
+          pages = null;
+          if (prev) { toDelete.push(...(prev.chunks || [])); entries[entries.indexOf(prev)] = entry; }
+          else entries.push(entry);
+          try { await save(); } catch (e) { if (e && e.code === "permission-denied") denied = true; throw e; }
+          if (file) delete st.files[d.key];
+          read.push(d.title);
+          set(`<span style="color:#2E7D32;">✓ Saved · ${entry.pages.toLocaleString()} pages${pic ? ` (${pic} with little or no text)` : ""}</span>`);
         } catch (e) {
           console.error("index", d.title, e);
           failed.push(d.title);
-          set(`<span style="color:#C62828;">✗ ${esc(e.message || String(e))}</span>`);
+          set(`<span style="color:#C62828;">✗ ${esc(denied ? "not allowed to save" : (e.message || String(e)))}</span>`);
+          if (denied) break;
         }
       }
-      if (!metas.length) {
-        this._msSetMsg(`<span style="color:#C62828;">Nothing could be read, so the index wasn't changed.</span>`);
-        return;
-      }
-      if (failed.length && !confirm(`${failed.length} document(s) couldn't be read:\n\n• ${failed.join("\n• ")}\n\nSave the index with the other ${metas.length} anyway?`)) {
-        this._msSetMsg("Cancelled — the index wasn't changed.");
-        return;
-      }
-      this._msSetMsg("Saving the index…");
-      const r = await msSaveIndex(metas, pages, (i, n) => this._msSetMsg(`Saving the index… part ${i} of ${n}`));
-      ManualSearch.invalidate();
-      this._msAdminManifest = undefined;
-      this._msSetMsg(`<span style="color:#2E7D32;">✓ Saved.</span> ${r.totalPages.toLocaleString()} pages from ${metas.length} document${metas.length === 1 ? "" : "s"} are now searchable on the Search tab` +
-        (r.picturePages ? ` (${r.picturePages.toLocaleString()} pages have little or no text — drawings or scans — so they won't show up much).` : "."));
+
+      if (denied) { this._msSetMsg(this._msRulesHelp()); return; }
+      if (removed.length && toDelete.length && !read.length) await save();
+      const done = read.length
+        ? `<span style="color:#2E7D32;">✓ Saved.</span> ${read.length} PDF${read.length === 1 ? "" : "s"} added to the Search tab.`
+        : "";
+      this._msSetMsg(failed.length
+        ? `${done} <span style="color:#C62828;">${failed.length} PDF${failed.length === 1 ? "" : "s"} didn't finish</span> (see above). ` +
+          `Tap <b>Update search index</b> to try ${failed.length === 1 ? "it" : "them"} again — what's saved is kept.`
+        : done || "Nothing was read.");
     } catch (e) {
-      console.error("save index", e);
-      if (e && e.code === "permission-denied") {
-        this._msSetMsg(`<span style="color:#C62828;">Firestore's rules didn't allow saving the index.</span>
-          In the Firebase console → Firestore Database → Rules, let admins write the <code>settings</code> documents and signed-in staff read them, e.g.:
-          <pre>match /settings/{docId} {
-  allow read: if isStaff();
-  allow write: if isAdmin();
-}</pre>(Use the same helper names your rules already have.) Publish, then press Build again.`);
-      } else {
-        this._msSetMsg(`<span style="color:#C62828;">Saving failed:</span> ${esc(e.message || String(e))}`);
-      }
+      console.error("search index", e);
+      this._msSetMsg(e && e.code === "permission-denied"
+        ? this._msRulesHelp()
+        : `<span style="color:#C62828;">Something went wrong:</span> ${esc(e.message || String(e))}. What's saved is kept — tap the button to carry on.`);
     } finally {
       st.busy = false;
-      const msg = st.msg;
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("beforeunload", onLeave);
+      try { if (lock) await lock.release(); } catch (_) {}
+      this._msAdminManifest = undefined;   // re-read it, then redraw (row results and message stay)
       this.renderManualSearchAdmin();
-      this._msSetMsg(msg);
     }
   },
 
