@@ -686,6 +686,101 @@
     .photo-btn, .photo-source-card, .photo-lightbox, .photo-del-mini { display: none !important; }
     .photo-thumb { border-color: #999; }
   }
+  /* ====== ATHENA — voice assistant ====== */
+  header.app .user-widget button.ath-open { background: var(--gold); border-color: var(--gold); color: #1c1c1c; font-weight: 700; }
+  header.app .user-widget button.ath-open:hover { background: #ffb81f; }
+  .ath-fab {
+    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 850;
+    height: 52px; min-width: 52px; padding: 0 16px; border-radius: 26px; border: 0; cursor: pointer;
+    background: var(--gold); color: #1c1c1c; font: inherit; font-size: 20px; font-weight: 700;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25); display: none; align-items: center; gap: 6px;
+  }
+  .ath-fab span { font-size: 14px; }
+  body.ath-ready .ath-fab { display: inline-flex; }
+  body.ath-on .ath-fab { display: none; }
+  .ath {
+    position: fixed; z-index: 900; top: 0; right: 0; bottom: 0; width: min(460px, 100%);
+    background: #fff; display: flex; flex-direction: column; box-shadow: -6px 0 24px rgba(0,0,0,0.25);
+  }
+  .ath[hidden] { display: none; }
+  @media (max-width: 700px) { .ath { width: 100%; box-shadow: none; } body.ath-on { overflow: hidden; } }
+  .ath-head {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px; padding-top: calc(10px + env(safe-area-inset-top, 0px));
+    background: var(--navy); color: #fff;
+  }
+  .ath-title { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  .ath-title b { display: block; font-size: 16px; }
+  .ath-title small { display: block; font-size: 11px; opacity: 0.8; }
+  .ath-logo {
+    width: 34px; height: 34px; border-radius: 50%; background: var(--gold); color: var(--navy);
+    display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; flex: none;
+  }
+  .ath[data-state="listening"] .ath-logo { animation: ath-pulse 1s ease-in-out infinite; }
+  .ath[data-state="speaking"] .ath-logo { animation: ath-pulse 1.6s ease-in-out infinite; }
+  .ath.busy .ath-logo { animation: ath-spin 1.4s linear infinite; }
+  @keyframes ath-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(244,163,0,0.7); } 50% { box-shadow: 0 0 0 8px rgba(244,163,0,0); } }
+  @keyframes ath-spin { to { transform: rotate(360deg); } }
+  .ath-head button {
+    background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.3); color: #fff;
+    border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .ath-head .ath-x { font-size: 16px; padding: 4px 10px; }
+  .ath-log { flex: 1; overflow-y: auto; padding: 12px; background: #f6f7f9; -webkit-overflow-scrolling: touch; }
+  .ath-msg { max-width: 92%; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; line-height: 1.45; word-wrap: break-word; }
+  .ath-me { margin-left: auto; background: var(--navy); color: #fff; border-bottom-right-radius: 4px; width: fit-content; }
+  .ath-bot { background: #fff; border: 1px solid #e3e6ea; border-bottom-left-radius: 4px; }
+  .ath-who { font-size: 11px; font-weight: 700; color: var(--navy); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+  .ath-examples { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 6px; }
+  .ath-examples button {
+    text-align: left; background: var(--goldL); border: 1px solid #f0d58a; color: #5a4300; border-radius: 10px;
+    padding: 8px 10px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .ath-fine { font-size: 11.5px; color: #777; margin-top: 8px; }
+  .ath-warn { color: var(--red); }
+  .ath-note { font-size: 12.5px; color: #8a5a00; background: var(--goldL); border-radius: 8px; padding: 8px 10px; margin: 0 0 10px; }
+  .ath-steps:empty { display: none; }
+  .ath-steps { margin-bottom: 8px; }
+  .ath-step { font-size: 12px; color: #5b6470; padding: 2px 0; }
+  .ath-step b { color: #333; font-weight: 600; }
+  .ath-step.web { color: #2b6a8f; }
+  .ath-thumb { max-width: 140px; max-height: 140px; border: 1px solid #ccd; border-radius: 4px; margin: 3px 0; display: block; }
+  .ath-dots i { display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: #9aa4b1; animation: ath-dot 1.2s infinite; }
+  .ath-dots i:nth-child(2) { animation-delay: 0.2s; } .ath-dots i:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes ath-dot { 0%,80%,100% { opacity: 0.25; } 40% { opacity: 1; } }
+  .ath-answer { font-size: 15px; color: #1c1c1c; }
+  .ath-flag { display: inline-block; font-size: 11px; font-weight: 700; color: #8a5a00; background: var(--goldL); border-radius: 999px; padding: 2px 8px; margin-bottom: 6px; }
+  .ath-srcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .ath-src {
+    display: inline-block; font-size: 12px; text-decoration: none; color: var(--navy); background: #eef2f8;
+    border: 1px solid #d5ddea; border-radius: 999px; padding: 4px 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ath-src.web { background: #eef7f9; border-color: #cfe5ea; color: #1f5f73; }
+  .ath-src small { color: #7a8a93; margin-left: 2px; }
+  .ath-actions { margin-top: 8px; }
+  .ath-replay { background: none; border: 0; color: var(--navy); font: inherit; font-size: 12px; padding: 0; cursor: pointer; }
+  .ath-foot { border-top: 1px solid #e3e6ea; background: #fff; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .ath-opts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #555; margin-bottom: 6px; }
+  .ath-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .ath-opts label[hidden] { display: none; }
+  .ath-status { margin-left: auto; color: var(--navy); font-weight: 600; }
+  .ath-input { display: flex; align-items: flex-end; gap: 6px; }
+  .ath-input textarea {
+    flex: 1; resize: none; font: inherit; font-size: 16px; padding: 10px 12px; border: 1px solid #cfd5dd; border-radius: 20px;
+    min-height: 44px; max-height: 120px; line-height: 1.3;
+  }
+  .ath-input button {
+    flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; font-size: 18px;
+    background: #e9edf3; color: var(--navy);
+  }
+  .ath-input .ath-mic { width: 56px; height: 56px; font-size: 24px; background: var(--gold); color: #1c1c1c; }
+  .ath-input .ath-mic[hidden] { display: none; }
+  .ath[data-state="listening"] .ath-mic { background: var(--red); color: #fff; animation: ath-pulse 1s ease-in-out infinite; }
+  .ath-input .ath-stop { display: none; background: #fde7e7; color: var(--red); }
+  .ath.busy .ath-stop, .ath[data-state="speaking"] .ath-stop { display: inline-block; }
+  .ath.busy .ath-send { display: none; }
+  body:not(.ath-ready) header.app .user-widget button.ath-open { display: none; }
+  @media (min-width: 701px) { .ath-fab { display: none !important; } }
+  @media (max-width: 700px) { header.app .user-widget button.ath-open { display: none; } }
 </style>
 </head>
 <body>
@@ -769,6 +864,7 @@
     <span class="sync-indicator" id="sync-dot" title="Sync status"></span>
     <span class="uname" id="header-uname">—</span>
     <span class="urole" id="header-urole">—</span>
+    <button type="button" class="ath-open" onclick="Athena.open()" title="Ask Athena, the maintenance assistant">🎙 Athena</button>
     <button type="button" onclick="App.openGuide()" title="How the tracker works">📖 Guide</button>
     <button type="button" onclick="Auth.signOut()">Sign out</button>
   </div>
@@ -1723,6 +1819,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -2194,6 +2291,7 @@ const Auth = {
     document.body.classList.remove("role-admin", "role-supervisor", "role-mechanic");
     document.body.classList.add("role-" + this.profile.role);
     setSyncDot(navigator.onLine ? "online" : "offline");
+    document.body.classList.toggle("ath-ready", !!ATHENA_URL);
     App.start();
   },
 
@@ -2201,7 +2299,8 @@ const Auth = {
     document.getElementById("auth-gate").classList.remove("hidden");
     const h = document.querySelector("header.app");
     if (h) h.style.display = "none";
-    document.body.classList.remove("role-admin", "role-supervisor", "role-mechanic");
+    document.body.classList.remove("role-admin", "role-supervisor", "role-mechanic", "ath-ready");
+    if (window.Athena) { Athena.close(); Athena.reset(); }
     App.stop();
   },
 
@@ -3405,6 +3504,740 @@ const ManualSearch = {
   invalidate() { this._checkedAt = 0; },
 };
 window.ManualSearch = ManualSearch;
+/* =====================================================================
+   Athena — voice assistant (talks to the Athena server on Railway)
+   ---------------------------------------------------------------------
+   The phone holds the conversation. Each step is one POST /ask to the
+   server, which adds the instructions and the Claude key and streams
+   Claude's turn back. When Claude wants the ride's documents or the log
+   book, the tool runs HERE, on the search index the Search tab already
+   uses, and the result goes back with the next step. Web search and web
+   fetch run at Anthropic. Claude ends each turn with give_answer, which
+   is shown on screen and read aloud.
+   ===================================================================== */
+
+const ATHENA_URL = "https://athena-production-33239203.up.railway.app";   // the Athena server's address, e.g. https://athena-xxxx.up.railway.app
+const ATH_MAX_STEPS = 14;       // server round trips per question
+const ATH_MAX_VIEWS = 4;        // page images per question
+const ATH_MAX_PAGE_CHARS = 9000;
+
+/** Open a PDF for rendering a few pages, fetching only the bytes it needs when the server allows it. */
+async function athOpenPdf(url) {
+  const lib = await msLoadPdfJs();
+  const CHUNK = 256 * 1024;
+  let first;
+  try {
+    first = await fetch(url, { headers: { Range: `bytes=0-${CHUNK - 1}` } });
+  } catch (e) {
+    throw new Error("couldn't download the PDF");
+  }
+  if (!first.ok) throw new Error(`couldn't download the PDF (HTTP ${first.status})`);
+  const total = Number(((first.headers.get("content-range") || "").split("/")[1]) || 0);
+  let task;
+  if (first.status === 206 && total > 0) {
+    const init = new Uint8Array(await first.arrayBuffer());
+    const tr = new lib.PDFDataRangeTransport(total, init);
+    tr.requestDataRange = (begin, end) => {
+      fetch(url, { headers: { Range: `bytes=${begin}-${end - 1}` } })
+        .then(r => r.arrayBuffer())
+        .then(b => tr.onDataRange(begin, new Uint8Array(b)))
+        .catch(e => console.warn("pdf range", e));
+    };
+    task = lib.getDocument({ range: tr, length: total, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true,
+                             isEvalSupported: false, verbosity: 0 });
+  } else {
+    const data = new Uint8Array(await first.arrayBuffer());   // the server sent the whole file
+    task = lib.getDocument({ data, isEvalSupported: false, verbosity: 0 });
+  }
+  return { task, pdf: await task.promise };
+}
+
+const ATH_AREAS = {
+  "whole": [0, 0, 1, 1], "top": [0, 0, 1, 0.55], "bottom": [0, 0.45, 1, 1], "left": [0, 0, 0.55, 1], "right": [0.45, 0, 1, 1],
+  "top-left": [0, 0, 0.55, 0.55], "top-right": [0.45, 0, 1, 0.55], "bottom-left": [0, 0.45, 0.55, 1], "bottom-right": [0.45, 0.45, 1, 1],
+};
+
+/** Render one page (or a part of it) to a JPEG: { b64, w, h, url } */
+async function athRenderPage(pdf, pageNo, area = "whole") {
+  const page = await pdf.getPage(pageNo);
+  const box = ATH_AREAS[area] || ATH_AREAS.whole;
+  const base = page.getViewport({ scale: 1 });
+  const regionW = base.width * (box[2] - box[0]), regionH = base.height * (box[3] - box[1]);
+  const scale = Math.min(6, 2000 / Math.max(regionW, regionH));
+  const vp = page.getViewport({ scale });
+  const w = Math.round(regionW * scale), h = Math.round(regionH * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  await page.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -box[0] * vp.width, -box[1] * vp.height] }).promise;
+  page.cleanup();
+  const url = canvas.toDataURL("image/jpeg", 0.82);
+  canvas.width = canvas.height = 0;
+  return { b64: url.slice(url.indexOf(",") + 1), w, h, url };
+}
+
+const Athena = {
+  messages: [],        // the conversation, as the Claude API expects it
+  container: null,     // keeps web-search work in one place across steps
+  busy: false,
+  _abort: null,
+  _pdfs: new Map(),    // url → { task, pdf } for this conversation
+  _views: 0,
+  _carry: null,        // results of calls made alongside give_answer, sent with the next question
+  _rec: null,
+  _listening: false,
+  _speaking: false,
+  _voice: null,
+  _unlocked: false,
+
+  /* ---------- panel ---------- */
+  open() {
+    const el = document.getElementById("athena");
+    if (!el) return;
+    el.hidden = false;
+    document.body.classList.add("ath-on");
+    this._init();
+    if (!this.messages.length && !document.querySelector("#ath-log .ath-msg")) this._welcome();
+    setTimeout(() => document.getElementById("ath-text")?.focus({ preventScroll: true }), 50);
+  },
+  close() {
+    this.stopSpeaking();
+    this.stopListening();
+    const el = document.getElementById("athena");
+    if (el) el.hidden = true;
+    document.body.classList.remove("ath-on");
+  },
+  reset() {
+    if (this._abort) this._abort.abort();
+    this.stopSpeaking();
+    this.messages = [];
+    this.container = null;
+    this._views = 0;
+    for (const { task } of this._pdfs.values()) { try { task.destroy(); } catch (_) {} }
+    this._pdfs.clear();
+    document.getElementById("ath-log").innerHTML = "";
+    this._welcome();
+  },
+
+  _init() {
+    if (this._ready) return;
+    this._ready = true;
+    const speak = document.getElementById("ath-speak");
+    const hands = document.getElementById("ath-hands");
+    speak.checked = localStorage.getItem("athena.speak") !== "0";
+    hands.checked = localStorage.getItem("athena.hands") === "1";
+    speak.addEventListener("change", () => { localStorage.setItem("athena.speak", speak.checked ? "1" : "0"); if (!speak.checked) this.stopSpeaking(); });
+    hands.addEventListener("change", () => { localStorage.setItem("athena.hands", hands.checked ? "1" : "0"); });
+    const text = document.getElementById("ath-text");
+    text.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); this.send(); }
+    });
+    text.addEventListener("input", () => { text.style.height = "auto"; text.style.height = Math.min(120, text.scrollHeight) + "px"; });
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      document.getElementById("ath-mic").hidden = true;
+      document.getElementById("ath-hands-wrap").hidden = true;
+      text.placeholder = "Ask Athena… (use your keyboard's 🎤 to talk)";
+    }
+    if (window.speechSynthesis) {
+      const pick = () => {
+        const vs = speechSynthesis.getVoices().filter(v => /^en(-|_|$)/i.test(v.lang));
+        const pref = ["Samantha", "Ava", "Allison", "Susan", "Zoe", "Google US English", "Microsoft Aria", "Microsoft Jenny", "Karen", "Serena", "Zira"];
+        this._voice = pref.map(n => vs.find(v => v.name.includes(n))).find(Boolean) || vs.find(v => /en-US/i.test(v.lang)) || vs[0] || null;
+      };
+      pick();
+      speechSynthesis.addEventListener?.("voiceschanged", pick);
+    } else {
+      document.getElementById("ath-speak-wrap").hidden = true;
+    }
+    document.getElementById("ath-log").addEventListener("click", (ev) => {
+      const ex = ev.target.closest("[data-ath-ask]");
+      if (ex) { this._unlockSpeech(); this.ask(ex.dataset.athAsk); }
+    });
+  },
+
+  _welcome() {
+    const ready = !!ATHENA_URL;
+    this._add("ath-msg ath-bot ath-welcome", `
+      <div class="ath-who">Athena</div>
+      <div>Hi${Auth.profile && Auth.profile.displayName ? " " + this._esc(Auth.profile.displayName.split(" ")[0]) : ""} — ask me anything about the Phoenix. I look it up in the manuals and parts books, your log book and, when they don't cover it, the web — and I tell you which page it came from.</div>
+      ${ready ? `<div class="ath-examples">
+        <button data-ath-ask="What's the torque for the brake fin bolts?">What's the torque for the brake fin bolts?</button>
+        <button data-ath-ask="A lap bar sensor is faulting. Where do I start?">A lap bar sensor is faulting. Where do I start?</button>
+        <button data-ath-ask="When did we last change a guide wheel?">When did we last change a guide wheel?</button>
+      </div>` : `<div class="ath-warn">Athena isn't connected yet — her server address hasn't been set in the tracker.</div>`}
+      <div class="ath-fine">Athena can be wrong. Open the page and check it before you act, and always follow the manual and lockout/tagout.</div>`);
+    if (ready) this._checkServer();
+  },
+
+  /** Say so up front if the server is down or its Claude key isn't set. */
+  async _checkServer() {
+    try {
+      const r = await fetch(ATHENA_URL.replace(/\/$/, "") + "/health", { cache: "no-store" });
+      const j = await r.json();
+      if (!j.keySet) this._note(Auth.isAdmin()
+        ? "Athena's Claude key isn't set up yet. Add ANTHROPIC_API_KEY to the athena service in Railway (Variables), then try again."
+        : "Athena isn't fully set up yet — an admin needs to finish it.");
+    } catch (_) {
+      this._note("Can't reach Athena's server right now. Check your connection.");
+    }
+  },
+
+  /* ---------- talking ---------- */
+  _unlockSpeech() {
+    if (this._unlocked || !window.speechSynthesis) return;
+    this._unlocked = true;
+    try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (_) {}
+  },
+
+  speak(text) {
+    if (!window.speechSynthesis || !document.getElementById("ath-speak")?.checked || !text) { this._afterSpeech(); return; }
+    this.stopSpeaking();
+    const parts = String(text).replace(/https?:\/\/\S+/g, "").match(/[^.!?]+[.!?]*/g) || [text];
+    this._speaking = true;
+    this._setState("speaking");
+    parts.forEach((p, i) => {
+      const u = new SpeechSynthesisUtterance(p.trim());
+      if (this._voice) u.voice = this._voice;
+      u.lang = (this._voice && this._voice.lang) || "en-US";
+      u.rate = 1.0;
+      if (i === parts.length - 1) {
+        u.onend = () => { this._speaking = false; this._setState(""); this._afterSpeech(); };
+        u.onerror = () => { this._speaking = false; this._setState(""); };
+      }
+      speechSynthesis.speak(u);
+    });
+  },
+  stopSpeaking() {
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    this._speaking = false;
+    if (!this._listening && !this.busy) this._setState("");
+  },
+  _afterSpeech() {
+    if (document.getElementById("ath-hands")?.checked && !document.getElementById("athena")?.hidden && !this.busy) {
+      setTimeout(() => this.listen(), 350);
+    }
+  },
+
+  micTap() {
+    this._unlockSpeech();
+    if (this._listening) { this.stopListening(); return; }
+    this.stopSpeaking();
+    this.listen();
+  },
+
+  listen() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR || this._listening || this.busy) return;
+    const rec = new SR();
+    rec.lang = "en-US";
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    const box = document.getElementById("ath-text");
+    let finalText = "";
+    rec.onresult = (ev) => {
+      let interim = "";
+      finalText = "";
+      for (let i = 0; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+      }
+      box.value = (finalText + interim).trim();
+    };
+    rec.onerror = (ev) => {
+      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        this._note("The microphone is blocked for this site. Allow it in your browser's settings, or type your question (your keyboard's 🎤 works too).");
+      } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
+        this._note("Couldn't hear that (" + ev.error + "). Tap the mic and try again.");
+      }
+    };
+    rec.onend = () => {
+      this._listening = false;
+      this._rec = null;
+      this._setState(this.busy ? "busy" : "");
+      const said = (finalText || box.value || "").trim();
+      if (!said) return;
+      if (/^(stop|cancel|that'?s all|that'?s it|thank you|thanks)(,? athena)?[.!]?$/i.test(said)) {
+        box.value = "";
+        const h = document.getElementById("ath-hands");
+        if (h) h.checked = false;
+        this.speak("Okay.");
+        return;
+      }
+      box.value = "";
+      this.ask(said);
+    };
+    try {
+      rec.start();
+      this._rec = rec;
+      this._listening = true;
+      this._setState("listening");
+    } catch (e) {
+      console.warn("speech start", e);
+    }
+  },
+  stopListening() {
+    if (this._rec) { try { this._rec.stop(); } catch (_) {} }
+  },
+
+  _setState(s) {
+    const el = document.getElementById("athena");
+    if (!el) return;
+    el.dataset.state = s || (this.busy ? "busy" : "");
+    const mic = document.getElementById("ath-mic");
+    if (mic) mic.setAttribute("aria-label", this._listening ? "Stop listening" : "Talk to Athena");
+    const st = document.getElementById("ath-status");
+    if (st) st.textContent = s === "listening" ? "Listening…" : s === "speaking" ? "Speaking — tap 🎤 to interrupt" : (this.busy ? "Working…" : "");
+  },
+
+  send() {
+    this._unlockSpeech();
+    const box = document.getElementById("ath-text");
+    const q = (box.value || "").trim();
+    if (!q) return;
+    box.value = "";
+    box.style.height = "auto";
+    this.ask(q);
+  },
+
+  stop() {
+    if (this._abort) this._abort.abort();
+    this.stopSpeaking();
+  },
+
+  /* ---------- the conversation ---------- */
+  _esc(s) { return App.escape(s); },
+
+  _add(cls, html) {
+    const log = document.getElementById("ath-log");
+    const div = document.createElement("div");
+    div.className = cls;
+    div.innerHTML = html;
+    log.appendChild(div);
+    div.scrollIntoView({ block: "end", behavior: "smooth" });
+    return div;
+  },
+  _note(text) { this._add("ath-note", this._esc(text)); },
+
+  _docList() {
+    const man = ManualSearch.manifest;
+    if (!man || !(man.docs || []).length) return "The ride's documents haven't been indexed yet, so search_manuals can't find anything until an admin builds the index.";
+    return man.docs.map(d => `- ${d.key}: ${App._msDocTitle(d)} (${d.pages} pages)`).join("\n");
+  },
+
+  /** Add blocks to the conversation as the user's turn (merging if the last turn is already the user's). */
+  _pushUser(blocks) {
+    const last = this.messages[this.messages.length - 1];
+    if (last && last.role === "user") {
+      if (typeof last.content === "string") last.content = [{ type: "text", text: last.content }];
+      last.content.push(...blocks);
+    } else {
+      this.messages.push({ role: "user", content: blocks });
+    }
+  },
+
+  /** tool_use blocks of the last assistant turn that have no result yet. */
+  _openCalls() {
+    const last = this.messages[this.messages.length - 1];
+    if (!last || last.role !== "assistant" || !Array.isArray(last.content)) return [];
+    return last.content.filter(b => b.type === "tool_use");
+  },
+
+  async ask(question) {
+    if (this.busy) return;
+    if (!ATHENA_URL) { this._note("Athena isn't connected yet."); return; }
+    this.stopSpeaking();
+    this.busy = true;
+    this._views = 0;
+    this._setState("busy");
+    document.getElementById("athena").classList.add("busy");
+    this._add("ath-msg ath-me", this._esc(question));
+    const bubble = this._add("ath-msg ath-bot", `<div class="ath-who">Athena</div><div class="ath-steps"></div><div class="ath-body"><span class="ath-dots"><i></i><i></i><i></i></span></div>`);
+    const steps = bubble.querySelector(".ath-steps");
+    const body = bubble.querySelector(".ath-body");
+    const step = (html, cls = "") => {
+      const d = document.createElement("div");
+      d.className = "ath-step " + cls;
+      d.innerHTML = html;
+      steps.appendChild(d);
+      d.scrollIntoView({ block: "end", behavior: "smooth" });
+      return d;
+    };
+
+    try {
+      // Answer any call left open (give_answer from the last turn, or a stopped step).
+      const carry = new Map((this._carry || []).map(r => [r.tool_use_id, r]));
+      this._carry = null;
+      const blocks = this._openCalls().map(b => carry.get(b.id) || { type: "tool_result", tool_use_id: b.id,
+        content: b.name === "give_answer" ? "Shown and read to the mechanic." : "Cancelled — the mechanic asked something new." });
+      if (!this.messages.length) {
+        try { await ManualSearch.ensure(); } catch (_) {}
+        const who = Auth.profile ? `${Auth.profile.displayName || Auth.profile.email || "a crew member"} (${Auth.profile.role})` : "a crew member";
+        blocks.push({ type: "text", text: `Documents you can search (key: title):\n${this._docList()}\n\nToday is ${new Date().toISOString().slice(0, 10)}. You're talking with ${who}.` });
+      }
+      blocks.push({ type: "text", text: question });
+      this._pushUser(blocks);
+
+      let answered = false;
+      for (let n = 0; n < ATH_MAX_STEPS && !answered; n++) {
+        const msg = await this._step((ev) => {
+          if (ev.t === "call") {
+            const s = this._describeCall(ev.name, ev.input);
+            if (s) step(s, ev.name === "web_search" || ev.name === "web_fetch" ? "web" : "");
+          }
+        });
+        if (msg.container && msg.container.id) this.container = msg.container.id;
+        this.messages.push({ role: "assistant", content: msg.content });
+
+        if (msg.stop_reason === "pause_turn") continue;
+        if (msg.stop_reason === "refusal") {
+          body.innerHTML = `<div class="ath-warn">Athena can't help with that one.</div>`;
+          this.messages.pop();   // don't keep a refused turn in the conversation
+          answered = true;
+          break;
+        }
+        const calls = (msg.content || []).filter(b => b.type === "tool_use");
+        if (msg.stop_reason === "max_tokens") {
+          if (calls.length) this.messages.pop();
+          body.innerHTML = `<div class="ath-warn">That answer got too long. Try asking a narrower question.</div>`;
+          answered = true;
+          break;
+        }
+        if (!calls.length) {
+          // Plain text reply (no give_answer): show and read it.
+          const text = (msg.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
+          this._showAnswer(body, { found: "yes", answer: text || "(no answer)", spoken: text.split(/(?<=[.!?])\s/).slice(0, 3).join(" "), sources: this._webCitations(msg.content) });
+          answered = true;
+          break;
+        }
+        const results = [];
+        for (const c of calls) {
+          if (c.name === "give_answer") {
+            const a = this._validAnswer(c.input);
+            if (!a) { results.push(this._invalid(c)); continue; }
+            this._showAnswer(body, a);
+            answered = true;
+            continue;
+          }
+          results.push(await this._runTool(c, step));
+        }
+        if (answered) {
+          // Results of any other calls made with the answer go in with the next question.
+          this._carry = results;
+          break;
+        }
+        this._pushUser(results);
+      }
+      if (!answered) {
+        body.innerHTML = `<div class="ath-warn">This is taking too many steps. Try a narrower question, or name the part, section or fault.</div>`;
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") {
+        body.innerHTML = `<div class="ath-fine">Stopped.</div>`;
+      } else {
+        console.error("athena", e);
+        body.innerHTML = `<div class="ath-warn">${this._esc(e.message || String(e))}</div>`;
+      }
+      // Roll back to the last complete answer so the conversation stays valid.
+      this._rollback();
+    } finally {
+      this.busy = false;
+      this._abort = null;
+      document.getElementById("athena")?.classList.remove("busy");
+      if (!this._speaking && !this._listening) this._setState("");
+    }
+  },
+
+  /** Drop everything after the last turn that ended with an answer (or everything). */
+  _rollback() {
+    this._carry = null;
+    for (let i = this.messages.length - 1; i >= 0; i--) {
+      const m = this.messages[i];
+      if (m.role === "assistant" && Array.isArray(m.content) &&
+          (m.content.some(b => b.type === "tool_use" && b.name === "give_answer") ||
+           !m.content.some(b => b.type === "tool_use" || b.type === "server_tool_use"))) {
+        this.messages.length = i + 1;
+        return;
+      }
+    }
+    this.messages = [];
+    this.container = null;
+  },
+
+  /** One POST /ask: streams Claude's turn, calls onEvent for progress, resolves with the message. */
+  async _step(onEvent, retried = false) {
+    const user = auth.currentUser;
+    if (!user) throw new Error("Sign in again to use Athena.");
+    const token = await user.getIdToken(retried);
+    this._abort = new AbortController();
+    let res;
+    try {
+      res = await fetch(ATHENA_URL.replace(/\/$/, "") + "/ask", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + token },
+        body: JSON.stringify({ messages: this.messages, container: this.container || undefined }),
+        signal: this._abort.signal,
+      });
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+      throw new Error("Couldn't reach Athena. Check your connection and try again.");
+    }
+    if (!res.ok) {
+      let j = {};
+      try { j = await res.json(); } catch (_) {}
+      if (res.status === 401 && !retried) return this._step(onEvent, true);
+      throw new Error(j.message || `Athena had a problem (HTTP ${res.status}).`);
+    }
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", message = null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (value) buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line) continue;
+        let ev;
+        try { ev = JSON.parse(line); } catch (_) { continue; }
+        if (ev.t === "error") throw new Error(ev.message || "Athena had a problem.");
+        if (ev.t === "done") message = ev.message;
+        else onEvent(ev);
+      }
+      if (done) break;
+    }
+    if (!message) throw new Error("Lost the connection to Athena — try again.");
+    return message;
+  },
+
+  _describeCall(name, input) {
+    const i = input || {};
+    const esc = (s) => this._esc(s);
+    const docName = (key) => {
+      const d = (ManualSearch.manifest?.docs || []).find(x => x.key === key);
+      return d ? App._msDocTitle(d) : key;
+    };
+    switch (name) {
+      case "search_manuals": return `🔎 Searching ${i.document && i.document !== "ANY" ? esc(docName(i.document)) : "the manuals"} for <b>${esc(i.query || "")}</b>`;
+      case "read_pages": return `📖 Reading ${esc(docName(i.document))}, page${(i.pages || []).length > 1 ? "s" : ""} ${esc((i.pages || []).join(", "))}`;
+      case "view_page": return `🖼️ Looking at ${esc(docName(i.document))}, page ${esc(i.page)}${i.area && i.area !== "whole" ? ` (${esc(i.area)})` : ""}`;
+      case "search_logbook": return `🗒️ Checking the log book for <b>${esc(i.query || "")}</b>`;
+      case "web_search": return `🌐 Searching the web for <b>${esc(i.query || "")}</b>`;
+      case "web_fetch": return `🌐 Reading ${esc(String(i.url || "").replace(/^https?:\/\//, "").slice(0, 60))}`;
+      case "give_answer": return "";
+      default: return "";
+    }
+  },
+
+  _invalid(c) {
+    return { type: "tool_result", tool_use_id: c.id, is_error: true, content: JSON.stringify({ INVALID_JSON: JSON.stringify(c.input) }) };
+  },
+
+  _validAnswer(x) {
+    if (!x || typeof x.answer !== "string" || typeof x.spoken !== "string" || !Array.isArray(x.sources)) return null;
+    return {
+      found: String(x.found || "yes"),
+      answer: x.answer,
+      spoken: x.spoken,
+      sources: x.sources.filter(s => s && typeof s === "object").map(s => ({
+        document: String(s.document || ""), page: Number(s.page) || 0, url: String(s.url || ""), title: String(s.title || ""), what: String(s.what || ""),
+      })),
+    };
+  },
+
+  _webCitations(content) {
+    const seen = new Map();
+    for (const b of content || []) for (const c of (b.citations || [])) if (c.url && !seen.has(c.url)) seen.set(c.url, { document: "", page: 0, url: c.url, title: c.title || "", what: "" });
+    return [...seen.values()];
+  },
+
+  _showAnswer(body, a) {
+    const esc = (s) => this._esc(s);
+    const docs = ManualSearch.manifest?.docs || [];
+    const chips = [];
+    const seen = new Set();
+    for (const s of a.sources) {
+      if (s.url && /^https?:\/\//i.test(s.url)) {
+        if (seen.has(s.url)) continue;
+        seen.add(s.url);
+        let host = s.url;
+        try { host = new URL(s.url).hostname.replace(/^www\./, ""); } catch (_) {}
+        chips.push(`<a class="ath-src web" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" title="${esc(s.what)}">🌐 ${esc(s.title || host)} <small>${esc(host)}</small></a>`);
+      } else if (s.document && s.page) {
+        const key = s.document + "#" + s.page;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const meta = docs.find(d => d.key === s.document);
+        const href = meta ? App._msDocUrl(meta, s.page) : "";
+        const name = meta ? App._msDocTitle(meta) : s.document;
+        chips.push(href
+          ? `<a class="ath-src" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(s.what)}">📘 ${esc(name)} · p. ${s.page}</a>`
+          : `<span class="ath-src" title="${esc(s.what)}">📘 ${esc(name)} · p. ${s.page}</span>`);
+      }
+    }
+    const flag = a.found === "no" ? `<div class="ath-flag">Not found in the sources</div>`
+      : a.found === "partly" ? `<div class="ath-flag">Partly answered — check the pages</div>` : "";
+    body.innerHTML = `${flag}<div class="ath-answer">${esc(a.answer).replace(/\n/g, "<br>")}</div>
+      ${chips.length ? `<div class="ath-srcs">${chips.join("")}</div>` : ""}
+      <div class="ath-actions"><button class="ath-replay" type="button">🔊 Say it again</button></div>`;
+    body.querySelector(".ath-replay").addEventListener("click", () => { this._unlockSpeech(); this.speak(a.spoken || a.answer); });
+    body.closest(".ath-msg").scrollIntoView({ block: "end", behavior: "smooth" });
+    this.speak(a.spoken || a.answer);
+  },
+
+  /* ---------- the tools (run on this device) ---------- */
+  async _runTool(c, step) {
+    const ok = (obj) => ({ type: "tool_result", tool_use_id: c.id, content: typeof obj === "string" ? obj : JSON.stringify(obj) });
+    const err = (text) => ({ type: "tool_result", tool_use_id: c.id, is_error: true, content: text });
+    const i = c.input || {};
+    try {
+      if (c.name === "search_manuals") {
+        if (typeof i.query !== "string" || !i.query.trim()) return this._invalid(c);
+        return ok(await this._searchManuals(i.query, typeof i.document === "string" ? i.document : "ANY"));
+      }
+      if (c.name === "read_pages") {
+        if (typeof i.document !== "string" || !Array.isArray(i.pages) || !i.pages.length) return this._invalid(c);
+        return ok(await this._readPages(i.document, i.pages.slice(0, 4).map(Number)));
+      }
+      if (c.name === "view_page") {
+        if (typeof i.document !== "string" || !Number.isInteger(Number(i.page))) return this._invalid(c);
+        return await this._viewPage(c, i.document, Number(i.page), typeof i.area === "string" ? i.area : "whole", step);
+      }
+      if (c.name === "search_logbook") {
+        if (typeof i.query !== "string" || !i.query.trim()) return this._invalid(c);
+        return ok(this._searchLogbook(i.query));
+      }
+      return err(`There's no tool called ${c.name}.`);
+    } catch (e) {
+      console.warn("athena tool", c.name, e);
+      return err(e.message || String(e));
+    }
+  },
+
+  async _engine() {
+    const eng = await ManualSearch.ensure().catch(e => { throw new Error("The document index couldn't be loaded: " + (e.message || e)); });
+    if (!eng) throw new Error("The ride's documents haven't been indexed yet, so they can't be searched. An admin builds the index from the Search tab (Build it now).");
+    return eng;
+  },
+
+  _docIndex(key) {
+    const docs = ManualSearch.manifest?.docs || [];
+    const di = docs.findIndex(d => d.key === key);
+    if (di < 0) throw new Error(`There's no document "${key}". Use one of: ${docs.map(d => d.key).join(", ")}.`);
+    return di;
+  },
+
+  async _searchManuals(query, document) {
+    const eng = await this._engine();
+    const docs = ManualSearch.manifest.docs;
+    const di = document && document !== "ANY" ? this._docIndex(document) : null;
+    const r = eng.search(query, { doc: di, limit: 8 });
+    const out = {
+      query,
+      totalMatchingPages: r.total,
+      results: r.hits.map(h => {
+        const pg = eng.pages[h.i];
+        const meta = docs[pg.d];
+        return { document: meta.key, title: App._msDocTitle(meta), page: pg.p, heading: pg.h || "", mostlyPicture: !!pg.pic, lines: msSnippet(pg.t, r.terms, 600) };
+      }),
+    };
+    if (r.guessed && r.guessed.length) out.noExactMatchFor = r.guessed;
+    const sec = String(query).trim().match(/^§?\s*(\d{1,2}(?:\.\d{1,2}){1,3})$/);
+    if (sec && typeof SECTION_PAGES !== "undefined" && SECTION_PAGES[sec[1]]) out.manualSection = { section: sec[1], document: MS_MANUAL_KEY, page: SECTION_PAGES[sec[1]] };
+    return out;
+  },
+
+  async _readPages(document, pages) {
+    const eng = await this._engine();
+    const di = this._docIndex(document);
+    const meta = ManualSearch.manifest.docs[di];
+    const out = [];
+    for (const p of pages) {
+      const pg = eng.pages.find(x => x.d === di && x.p === p);
+      if (!pg) { out.push({ document, page: p, error: `no page ${p} (the document has ${meta.pages} pages)` }); continue; }
+      out.push({ document, page: p, heading: pg.h || "", mostlyPicture: !!pg.pic,
+        text: pg.t.length > ATH_MAX_PAGE_CHARS ? pg.t.slice(0, ATH_MAX_PAGE_CHARS) + "\n[…cut]" : (pg.t || "(no text on this page)") });
+    }
+    return { pages: out };
+  },
+
+  _pdfUrl(meta) {
+    const cands = [App._msDocUrl(meta, 0), meta.source ? buildPdfUrl(meta.source) : ""];
+    for (const u of cands) if (/^https?:\/\//i.test(u || "")) return u.split("#")[0];
+    return "";
+  },
+
+  async _viewPage(c, document, page, area, step) {
+    if (this._views >= ATH_MAX_VIEWS) {
+      return { type: "tool_result", tool_use_id: c.id, is_error: true, content: `Only ${ATH_MAX_VIEWS} page views per question. Answer with what you have, or ask the mechanic to open the page.` };
+    }
+    await this._engine();
+    const di = this._docIndex(document);
+    const meta = ManualSearch.manifest.docs[di];
+    if (page < 1 || page > (meta.pages || 99999)) throw new Error(`no page ${page} (the document has ${meta.pages} pages)`);
+    const url = this._pdfUrl(meta);
+    if (!url) throw new Error("This PDF isn't uploaded to the tracker, so its pages can't be viewed. Ask the mechanic to open it.");
+    let entry = this._pdfs.get(url);
+    if (!entry) {
+      entry = await Promise.race([athOpenPdf(url), new Promise((_, rej) => setTimeout(() => rej(new Error("opening the PDF took too long")), 60000))]);
+      this._pdfs.set(url, entry);
+    }
+    const img = await Promise.race([athRenderPage(entry.pdf, page, ATH_AREAS[area] ? area : "whole"),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("drawing the page took too long")), 60000))]);
+    this._views++;
+    const href = App._msDocUrl(meta, page);
+    step(`<a href="${this._esc(href)}" target="_blank" rel="noopener"><img class="ath-thumb" src="${img.url}" alt="Page ${page}"></a>`, "thumb");
+    return { type: "tool_result", tool_use_id: c.id, content: [
+      { type: "text", text: `${App._msDocTitle(meta)}, PDF page ${page}${area && area !== "whole" ? ` (${area} part, enlarged)` : ""}.` },
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.b64 } },
+    ] };
+  },
+
+  _searchLogbook(query) {
+    const terms = [...new Set(msTokenize(query))];
+    if (!terms.length) return { query, results: [] };
+    const st = App.state;
+    const recs = [];
+    const add = (date, kind, text, extra) => {
+      const toks = new Set(msTokenize(text));
+      const score = terms.filter(t => toks.has(t)).length;
+      if (score) recs.push({ score, date: date || "", kind, text: text.length > 500 ? text.slice(0, 500) + "…" : text, ...extra });
+    };
+    for (const insp of Object.values(st.inspections || {})) {
+      const by = insp.mechanicName || insp.mechanic || insp.savedByName || "";
+      INSPECTION_SECTIONS.forEach(sec => {
+        const checks = (insp.sections && insp.sections[sec.id]) || [];
+        checks.forEach((ch, idx) => {
+          if (!ch || !ch.note) return;
+          const item = sec.items[idx] || [];
+          add(insp.date, "daily inspection item", `${item[0] || ""} — ${item[1] || ""}: ${ch.note}`,
+            { section: sec.title, status: ch.status || "", ref: item[2] || "", by });
+        });
+      });
+      if (insp.notes) add(insp.date, "daily inspection notes", insp.notes, { by });
+    }
+    for (const e of st.history || []) {
+      if (!e || !e.note) continue;
+      add(e.date, "grease log", e.note, { type: e.type || "", cycles: e.cycles ?? "", rows: [e.wc_row, e.b_row].filter(Boolean).join(" / "), by: e.savedByName || "" });
+    }
+    for (const p of st.parts || []) {
+      const text = [p.partName, p.partNumber && `part no. ${p.partNumber}`, p.location, p.vendor && `vendor ${p.vendor}`, p.notes].filter(Boolean).join(" · ");
+      add(p.date, "part / repair", text, { cycle: p.cycle ?? "", by: p.savedByName || "" });
+    }
+    recs.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date));
+    const best = recs.length ? recs[0].score : 0;
+    const keep = recs.filter(r => r.score >= Math.max(1, Math.ceil(best / 2))).slice(0, 12)
+      .sort((a, b) => b.date.localeCompare(a.date)).map(({ score, ...r }) => r);
+    return { query, matches: recs.length, results: keep,
+      recordsSearched: { inspections: Object.keys(st.inspections || {}).length, greaseEntries: (st.history || []).length, partsEntries: (st.parts || []).length } };
+  },
+};
+window.Athena = Athena;
+
 const App = {
   state: { history: [], inspections: {}, technicians: [], reminders: [], users: [], settings: {}, invites: [], referenceDocs: [], parts: [], partsCatalog: [] },
   _unsub: [],
@@ -8353,5 +9186,28 @@ document.addEventListener("DOMContentLoaded", () => {
   Auth.init();
 });
 </script>
+<!-- ====== ATHENA — voice assistant ====== -->
+<button type="button" class="ath-fab no-print" id="ath-fab" onclick="Athena.open()" aria-label="Ask Athena" title="Ask Athena">🎙<span>Athena</span></button>
+<div id="athena" class="ath no-print" hidden role="dialog" aria-label="Athena, the maintenance assistant">
+  <div class="ath-head">
+    <div class="ath-title"><span class="ath-logo" aria-hidden="true">A</span><div><b>Athena</b><small>Phoenix maintenance assistant</small></div></div>
+    <button type="button" class="ath-new" onclick="Athena.reset()" title="Start a new conversation">New</button>
+    <button type="button" class="ath-x" onclick="Athena.close()" aria-label="Close">✕</button>
+  </div>
+  <div class="ath-log" id="ath-log" aria-live="polite"></div>
+  <div class="ath-foot">
+    <div class="ath-opts">
+      <label id="ath-speak-wrap"><input type="checkbox" id="ath-speak" checked> 🔊 Read answers aloud</label>
+      <label id="ath-hands-wrap" title="After each answer Athena listens again. Say “thanks” or “stop” to end."><input type="checkbox" id="ath-hands"> Hands-free</label>
+      <span class="ath-status" id="ath-status"></span>
+    </div>
+    <div class="ath-input">
+      <textarea id="ath-text" rows="1" placeholder="Ask Athena…" aria-label="Your question"></textarea>
+      <button type="button" class="ath-stop" onclick="Athena.stop()" aria-label="Stop">■</button>
+      <button type="button" class="ath-send" onclick="Athena.send()" aria-label="Send">➤</button>
+      <button type="button" class="ath-mic" id="ath-mic" onclick="Athena.micTap()" aria-label="Talk to Athena">🎤</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
