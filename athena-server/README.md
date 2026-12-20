@@ -36,8 +36,13 @@ Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
   (at the prices in `PRICES` in `athena.ts`) and keeps a running total per month, for all
   trackers and users together, in the bucket at `_athena/usage/<month start>.json`.
 - Supervisors and admins see the month so far at the top of Athena's panel (tap it for a
-  breakdown by person and day, and last month), and a "≈ $0.10 for this question" line under
-  each answer. Mechanics see neither. `GET /usage` returns it (supervisors and admins only).
+  breakdown by person and day, and last month), and a line under each answer with what that
+  question took. Mechanics see neither. `GET /usage` returns it (supervisors and admins only).
+- By default the tracker shows all of this as a share of the limit, with a bar ("This month: 12%
+  of the limit") and no prices. An admin can switch the whole crew to dollars ("This month ~$12
+  of $100") and back under Reference → Athena; the choice is kept in Firestore at
+  `settings/athena` (`spendDisplay`: `percent` or `dollars`). The server always sends dollar
+  amounts; the tracker does the conversion. With no limit set, it shows dollars.
 - Once the month's total reaches `ATHENA_MONTHLY_CAP_USD` (default 100; 0 = no limit), Athena
   takes no new questions until the next month; a question already under way may finish (up to $2
   over). `ATHENA_MONTH_START_DAY` (1–28, default 1, UTC) moves the start of the month, e.g. to
