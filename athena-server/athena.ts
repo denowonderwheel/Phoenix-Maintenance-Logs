@@ -92,7 +92,9 @@ Safety, always:
 Answering: end every turn by calling give_answer exactly once — also when you are asking a question back.
 - answer: what is shown on screen. Lead with the direct answer or the next step, then the details that matter (conditions, steps, related values). Plain text: short paragraphs or numbered steps, no markdown headings, no tables.
 - spoken: what is read aloud. One to three short sentences with the key point, written for speech: units in words ("170 newton metres"), part numbers in digit groups, no URLs or symbols.
-- sources: every document page and web page you took something from.`;
+- sources: every document page and web page you took something from.
+- show: the page to open on the mechanic's screen, with the words to highlight. Set it whenever the answer gives a value or instruction you read on a document page (a torque, clearance, setting, limit, part number or procedure step), using the page it mainly came from. Copy each find passage character for character from the page text as read_pages or search_manuals gave it, one line each: the table row or sentence that holds the value. Leave show out for general explanations, questions back, and answers from the log book or the web alone.
+- When the mechanic asks to see a page or where something came from ("show me where you got that", "open the page"), set show to that page and answer in one line, e.g. "Here it is: the Operation manual, page 130, the M16 row." If that page's text is already in this conversation, don't search or read it again.`;
 
 const TOOLS: any[] = [
   {
@@ -169,6 +171,19 @@ const TOOLS: any[] = [
             },
             required: ["document", "page", "url", "title", "what"],
           },
+        },
+        show: {
+          type: "object",
+          description: "Optional: the document page to open on the mechanic's screen, and the words to highlight on it. Set it when the answer gives a value or instruction read on a document page, or when the mechanic asks to see the page or where something came from. Leave it out otherwise.",
+          properties: {
+            document: { type: "string", description: "Document key." },
+            page: { type: "integer", description: "PDF page number." },
+            find: { type: "array", items: { type: "string" },
+                    description: "1 to 3 passages to highlight, copied exactly from the page text as read_pages or search_manuals returned it: each from one line, under 80 characters, e.g. the table row or sentence with the value. Empty if you only saw the page as an image." },
+            area: { type: "string", enum: ["whole", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"],
+                    description: "Only for a page you saw as an image and have no text for: the part of the page the answer is in." },
+          },
+          required: ["document", "page", "find"],
         },
       },
       required: ["found", "answer", "spoken", "sources"],
@@ -1039,6 +1054,221 @@ async function renderPage(pdf: any, n: number, opts: { w?: number; max?: number;
   }
 }
 
+/* ---------- finding the words Athena quoted, to highlight them on the page picture ---------- */
+
+type CharRef = { it: any; i: number } | null;
+type Line = { t: string; m: CharRef[]; at: number; row: number };
+
+/** The page text exactly as itemsToText builds it, and for each character the text item and character it came from. */
+function layoutText(items: any[]) {
+  const groups = new Map<number, any[]>();
+  for (const it of items) {
+    if (!it.str || !it.str.trim() || !it.transform) continue;
+    const [a, b] = it.transform;
+    const angle = Math.round(Math.atan2(b, a) / (Math.PI / 2)) * 90;
+    if (!groups.has(angle)) groups.set(angle, []);
+    groups.get(angle)!.push(it);
+  }
+  let text = "";
+  const src: CharRef[] = [];
+  const lines: Line[] = [];
+  let rowNo = 0, first = true;
+  for (const [angle, list] of [...groups.entries()].sort((g1, g2) => g2[1].length - g1[1].length)) {
+    const rad = (angle * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+    const rows: { y: number; h: number; parts: { x: number; w: number; s: string; it: any }[] }[] = [];
+    for (const it of list) {
+      const [, , c, d, e, f] = it.transform;
+      const x = e * cos + f * sin, y = -e * sin + f * cos;
+      const h = Math.hypot(c, d) || it.height || 8;
+      let row = rows.find(r => Math.abs(r.y - y) <= Math.max(2, h * 0.4));
+      if (!row) { row = { y, h, parts: [] }; rows.push(row); }
+      row.parts.push({ x, w: it.width || 0, s: it.str, it });
+    }
+    rows.sort((a, b) => b.y - a.y);
+    const mine: { t: string; m: CharRef[] }[] = [];
+    for (const r of rows) {
+      r.parts.sort((a, b) => a.x - b.x);
+      let line = "", end: number | null = null;
+      const m: CharRef[] = [];
+      for (const p of r.parts) {
+        if (end !== null) {
+          const gap = p.x - end, sep = gap > r.h * 1.5 ? "   " : (gap > r.h * 0.15 ? " " : "");
+          line += sep;
+          for (let k = 0; k < sep.length; k++) m.push(null);
+        }
+        line += p.s;
+        for (let k = 0; k < p.s.length; k++) m.push({ it: p.it, i: k });
+        end = p.x + p.w;
+      }
+      const t = line.replace(/\s+$/, "");
+      if (t) mine.push({ t, m: m.slice(0, t.length) });
+    }
+    if (!mine.length) continue;
+    for (const l of mine) {
+      if (!first) { text += "\n"; src.push(null); }
+      first = false;
+      lines.push({ t: l.t, m: l.m, at: text.length, row: rowNo++ });
+      text += l.t;
+      src.push(...l.m);
+    }
+  }
+  return { text, src, lines };
+}
+
+/** Lower case, one space for any run of white space, plain quotes and dashes; map[k] = index in the original. */
+function foldText(s: string) {
+  let out = "";
+  const map: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (/\s/.test(c)) { if (out && !out.endsWith(" ")) { out += " "; map.push(i); } continue; }
+    const k = c.normalize("NFKC").toLowerCase()
+      .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'").replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+      .replace(/[\u2010-\u2015\u2212]/g, "-");
+    out += k;
+    for (let j = 0; j < k.length; j++) map.push(i);
+  }
+  return { s: out, map };
+}
+
+function dropSpaces(f: { s: string; map: number[] }) {
+  let s = "";
+  const map: number[] = [];
+  for (let k = 0; k < f.s.length; k++) if (f.s[k] !== " ") { s += f.s[k]; map.push(f.map[k]); }
+  return { s, map };
+}
+
+const WORD_RE = /[\p{L}\p{N}]+/gu;
+
+/** Character ranges [start, end) of the page text that hold a passage: exact, then ignoring spaces, then most of its words on one line. */
+function findPassage(lay: ReturnType<typeof layoutText>, page: { f: { s: string; map: number[] }; ns: { s: string; map: number[] } }, phrase: string) {
+  const ranges: [number, number][] = [];
+  for (const piece of phrase.split(/\s*(?:\.{3,}|\u2026)\s*/)) {
+    const q = foldText(piece.replace(/^["'\u2018\u2019\u201C\u201D\s]+|["'\u2018\u2019\u201C\u201D\s]+$/g, "")).s.trim();
+    if (q.replace(/\s/g, "").length < 3) continue;
+    const hits = (hay: { s: string; map: number[] }, needle: string) => {
+      const out: [number, number][] = [];
+      for (let at = hay.s.indexOf(needle); at >= 0 && out.length < 4; at = hay.s.indexOf(needle, at + 1)) {
+        out.push([hay.map[at], hay.map[at + needle.length - 1] + 1]);
+      }
+      return out;
+    };
+    let found = hits(page.f, q);
+    if (!found.length) found = hits(page.ns, q.replace(/ /g, ""));
+    if (!found.length) {
+      const words = [...new Set(q.match(WORD_RE) || [])].filter(w => w.length >= 2 || /\d/.test(w));
+      if (words.length >= 2) {
+        const need = Math.max(2, Math.ceil(words.length * 0.6));
+        let best: { n: number; a: number; b: number } | null = null;
+        for (const l of lay.lines) {
+          const lf = foldText(l.t);
+          let n = 0, a = Infinity, b = -1;
+          for (const w of words) {
+            const re = new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u");
+            const m = re.exec(lf.s);
+            if (!m) continue;
+            n++;
+            a = Math.min(a, lf.map[m.index]);
+            b = Math.max(b, lf.map[m.index + m[0].length - 1] + 1);
+          }
+          if (n >= need && (!best || n > best.n)) best = { n, a: l.at + a, b: l.at + b };
+        }
+        if (best) found = [[best.a, best.b]];
+      }
+    }
+    ranges.push(...found);
+  }
+  return ranges;
+}
+
+/** About how wide a letter is in a typical sans-serif font, in ems (only to place a highlight inside a run of text). */
+function charWidth(ch: string) {
+  if (/\s/.test(ch)) return 0.28;
+  if ("il.,:;'!|`".includes(ch)) return 0.24;
+  if ("fjrtI()[]-/\\".includes(ch)) return 0.33;
+  if ("mwMW%@".includes(ch)) return 0.85;
+  if (/[A-Z]/.test(ch)) return 0.68;
+  return 0.55;
+}
+
+/** Boxes (0..1 of the page picture) around characters [start, end): one per line of text. */
+function boxesFor(lay: ReturnType<typeof layoutText>, vp: any, start: number, end: number) {
+  const byItem = new Map<any, { i0: number; i1: number; line: number }>();
+  let line = 0;
+  for (let k = 0; k < lay.text.length && k < end; k++) {
+    if (lay.text[k] === "\n") { line++; continue; }
+    if (k < start) continue;
+    const r = lay.src[k];
+    if (!r || !lay.text[k].trim()) continue;
+    const e = byItem.get(r.it);
+    if (e) { e.i0 = Math.min(e.i0, r.i); e.i1 = Math.max(e.i1, r.i); }
+    else byItem.set(r.it, { i0: r.i, i1: r.i, line });
+  }
+  const perLine = new Map<number, number[]>();
+  for (const [it, { i0, i1, line: ln }] of byItem) {
+    const [a, b, c, d, e, f] = it.transform;
+    const len = it.str.length || 1;
+    const fh = Math.hypot(c, d) || it.height || 8;
+    const ul = Math.hypot(a, b) || 1, ux = a / ul, uy = b / ul;
+    const vl = Math.hypot(c, d);
+    const vx = vl ? c / vl : -uy, vy = vl ? d / vl : ux;
+    const w = it.width || len * fh * 0.5;
+    // where characters i0..i1 sit along the text: by rough letter widths, a little wider at a cut so no letter is clipped
+    const cw = it.str.split("").map(charWidth), all = cw.reduce((x, y) => x + y, 0) || 1;
+    const upto = (k: number) => cw.slice(0, k).reduce((x, y) => x + y, 0);
+    const pad = 0.2 * fh;
+    const t0 = Math.max(0, (w * upto(i0)) / all - (i0 > 0 ? pad : 0));
+    const t1 = Math.min(w, (w * upto(i1 + 1)) / all + (i1 < len - 1 ? pad : 0));
+    const xs: number[] = [], ys: number[] = [];
+    for (const t of [t0, t1]) for (const up of [-0.25 * fh, 0.95 * fh]) {
+      const [px, py] = vp.convertToViewportPoint(e + ux * t + vx * up, f + uy * t + vy * up);
+      xs.push(px / vp.width); ys.push(py / vp.height);
+    }
+    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const had = perLine.get(ln);
+    perLine.set(ln, had ? [Math.min(had[0], box[0]), Math.min(had[1], box[1]), Math.max(had[2], box[2]), Math.max(had[3], box[3])] : box);
+  }
+  const c01 = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
+  return [...perLine.values()].map(([x0, y0, x1, y1]) => ({ x: c01(x0), y: c01(y0), w: c01(x1) - c01(x0), h: c01(y1) - c01(y0) }))
+    .filter(b => b.w > 0 && b.h > 0);
+}
+
+const findCache = new Map<string, any>();
+async function findWords(req: Request, url: URL, who: Who, key: string, n: number) {
+  const phrases = url.searchParams.getAll("q").map(q => q.slice(0, 300)).filter(q => q.trim()).slice(0, 6);
+  if (!phrases.length) throw new HttpError(400, "noquery", "Nothing to look for.");
+  const f = (await readManifest(who.project)).files[key];
+  if (!f) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
+  if (f.pages && (n < 1 || n > f.pages)) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${f.pages} pages.`);
+  const ck = `${who.project}/${key}/${n}/${JSON.stringify(phrases)}`;
+  let out = findCache.get(ck);
+  if (!out) {
+    out = await drawSlot(async () => {
+      const pdf = await docCache.get(who.project, key);
+      if (n < 1 || n > pdf.numPages) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${pdf.numPages} pages.`);
+      const page = await pdf.getPage(n);
+      try {
+        const lay = layoutText((await page.getTextContent()).items);
+        const vp = page.getViewport({ scale: 1 });
+        const fold = foldText(lay.text);
+        const pg = { f: fold, ns: dropSpaces(fold) };
+        const boxes: any[] = [], found: boolean[] = [];
+        phrases.forEach((q, qi) => {
+          const ranges = findPassage(lay, pg, q);
+          found.push(ranges.length > 0);
+          for (const [a, b] of ranges) for (const bx of boxesFor(lay, vp, a, b)) boxes.push({ ...bx, q: qi });
+        });
+        return { page: n, found, boxes: boxes.slice(0, 20) };
+      } finally {
+        page.cleanup();
+      }
+    });
+    findCache.set(ck, out);
+    if (findCache.size > 300) findCache.delete(findCache.keys().next().value!);
+  }
+  return new Response(JSON.stringify(out), { headers: { ...cors(req), "content-type": "application/json", "cache-control": "private, max-age=2592000, immutable" } });
+}
+
 let pageDay = "";
 const pagesByUser = new Map<string, number>();
 function countPage(who: Who) {
@@ -1119,6 +1349,12 @@ async function manuals(req: Request, url: URL): Promise<Response> {
     const n = Number(parts[3]);
     if (!Number.isInteger(n) || n < 1) throw new HttpError(404, "nopage", "No such page.");
     return await pageImage(req, url, who, key, n);
+  }
+  if (m === "GET" && parts[1] === "find" && parts.length === 4) {
+    keyOk();
+    const n = Number(parts[3]);
+    if (!Number.isInteger(n) || n < 1) throw new HttpError(404, "nopage", "No such page.");
+    return await findWords(req, url, who, key, n);
   }
   throw new HttpError(404, "notfound", "Not found.");
 }

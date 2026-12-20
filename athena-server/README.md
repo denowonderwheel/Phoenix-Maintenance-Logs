@@ -23,10 +23,16 @@ What it does for the manuals (PDFs):
   draws single pages as pictures for the tracker's page viewer and for Athena — a phone never
   has to open a whole 70 MB PDF.
 - Sign-in and the log book stay in Firebase (they work offline).
+- Showing where an answer came from: with a value read off a page, Athena names that page and
+  the exact words she used (`show` in `give_answer`). The tracker opens the page, asks
+  `/manuals/find` where those words are, and draws yellow boxes over them (on a phone, zoomed in
+  on them). For a drawing she only saw as a picture, she names the part of the page instead and
+  the viewer frames it. "Show me where you got that" opens the same page again, without searching.
 
 Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
 `GET /manuals` (list), `POST /manuals/upload?name=`, `POST /manuals/import` (from Firebase Storage),
 `GET /manuals/text/<key>` (page text), `GET /manuals/page/<key>/<n>?w=|max=&area=` (page picture),
+`GET /manuals/find/<key>/<n>?q=…&q=…` (where up to 6 passages are on a page, as boxes 0–1 of the page),
 `GET /manuals/file/<key>` (1-hour link to the whole PDF), `POST /manuals/reindex/<key>`,
 `DELETE /manuals/file/<key>`.
 

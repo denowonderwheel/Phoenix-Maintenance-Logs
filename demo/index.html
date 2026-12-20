@@ -792,8 +792,8 @@
   }
   .ath-src.web { background: #eef7f9; border-color: #cfe5ea; color: #1f5f73; }
   .ath-src small { color: #7a8a93; margin-left: 2px; }
-  .ath-actions { margin-top: 8px; }
-  .ath-replay { background: none; border: 0; color: var(--navy); font: inherit; font-size: 12px; padding: 0; cursor: pointer; }
+  .ath-actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .ath-replay, .ath-showpg { background: none; border: 0; color: var(--navy); font: inherit; font-size: 12px; padding: 0; cursor: pointer; }
   .ath-foot { border-top: 1px solid #e3e6ea; background: #fff; padding: 8px 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
   .ath-opts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #555; margin-bottom: 6px; }
   .ath-opts label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
@@ -834,11 +834,25 @@
   .pv-title { flex: 1; min-width: 0; }
   .pv-doc { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pv-pg { font-size: 12px; color: #b8bfcc; }
-  .pv-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; justify-content: center; align-items: flex-start; }
-  .pv-img { display: block; width: 100%; max-width: 1100px; height: auto; background: #fff; }
+  .pv-body { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; justify-content: center; align-items: flex-start; position: relative; }
+  .pv-page { position: relative; flex: none; width: 100%; max-width: 1100px; }
+  .pv-img { display: block; width: 100%; height: auto; background: #fff; }
   .pv-img:not([src]) { visibility: hidden; }
   .pv.zoomed .pv-body { justify-content: flex-start; }
-  .pv.zoomed .pv-img { width: 250%; max-width: none; }
+  .pv.zoomed .pv-page { width: 250%; max-width: none; }
+  /* Athena's highlights: the words she used, or the part of a drawing she looked at */
+  .pv-marks { position: absolute; inset: 0; pointer-events: none; }
+  .pv-mark { position: absolute; background: rgba(255, 221, 0, .42); box-shadow: 0 0 0 2px #F4A300; border-radius: 3px; mix-blend-mode: multiply; animation: pvMark 1.1s ease-out 2; }
+  .pv-mark.area { background: rgba(244, 163, 0, .07); box-shadow: none; outline: 3px dashed #F4A300; outline-offset: -3px; mix-blend-mode: normal; animation: none; }
+  .pv-mark.area span { position: absolute; left: 8px; top: 8px; background: #F4A300; color: #14171d; font: 700 12px/1.3 system-ui, sans-serif; padding: 3px 8px; border-radius: 4px; }
+  @keyframes pvMark { 0%, 100% { box-shadow: 0 0 0 2px #F4A300; } 50% { box-shadow: 0 0 0 7px rgba(244, 163, 0, .55); } }
+  @media (prefers-reduced-motion: reduce) { .pv-mark { animation: none; } }
+  .pv-hl { color: #FFD54A; }
+  .pv-note { background: #1d222c; border-top: 2px solid #F4A300; padding: 8px 12px; font-size: 13px; line-height: 1.4; color: #e9edf3; cursor: pointer;
+             display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .pv-note.open { display: block; max-height: 40vh; overflow: auto; }
+  .pv-note[hidden] { display: none; }
+  .pv-note b { color: #FFD54A; margin-right: 6px; }
   .pv-msg {
     position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 82%;
     background: rgba(10, 12, 16, .85); padding: 12px 16px; border-radius: 10px; font-size: 14px; text-align: center; line-height: 1.4;
@@ -1909,7 +1923,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
-          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. When the answer is a value or step from a page (a torque, a gap, a part number), she opens that page with the words she used highlighted in yellow; on a phone it opens zoomed in on them, with her answer along the bottom. Ask “show me where you got that” to see it again, or tap <b>📍 Show on the page</b> under any answer. Untick <b>📖 Open pages</b> if you'd rather open them yourself. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -3371,6 +3385,19 @@ const RwManuals = {
     return blob;
   },
 
+  /** Where Athena's quoted words are on a page: { found: [bool], boxes: [{ x, y, w, h, q }] } in 0..1 of the page. */
+  _finds: new Map(),
+  async find(key, page, phrases) {
+    const q = new URLSearchParams();
+    for (const p of phrases.slice(0, 6)) q.append("q", String(p).slice(0, 300));
+    const path = `/manuals/find/${encodeURIComponent(key)}/${page}?${q}`;
+    if (this._finds.has(path)) return this._finds.get(path);
+    const j = await (await this._fetch(path)).json();
+    this._finds.set(path, j);
+    if (this._finds.size > 100) this._finds.delete(this._finds.keys().next().value);
+    return j;
+  },
+
   /** A link to the whole PDF, valid for an hour: { url, name, size }. */
   async fileLink(key) { return (await this._fetch(`/manuals/file/${encodeURIComponent(key)}`)).json(); },
 
@@ -3493,6 +3520,9 @@ const PageViewer = {
   page: 1,
   pages: 0,
   zoom: false,
+  zoomBy: 2.5,          // how far "zoomed" goes (Athena's highlights pick their own, up to 2.5×)
+  byAthena: false,      // opened by Athena (a new question closes it again)
+  _mark: null,          // { key, page, find, area, note, boxes, status }: what Athena wants highlighted
   _seq: 0,
   _url: "",
   _pushed: false,
@@ -3500,20 +3530,28 @@ const PageViewer = {
   el(sel) { return document.querySelector("#pv " + sel); },
 
   /** "#pv/<key>/<page>" → open it. */
-  openHash(h) {
+  openHash(h, opts = {}) {
     const m = String(h || "").match(/^#pv\/([^/]+)\/(\d+)/);
-    if (m) this.open(decodeURIComponent(m[1]), Number(m[2]));
+    if (m) this.open(decodeURIComponent(m[1]), Number(m[2]), opts);
   },
 
-  open(key, page = 1) {
+  /** opts (from Athena): find = words to highlight, area = part of a drawing to mark, note = her answer, athena = opened by her. */
+  open(key, page = 1, opts = {}) {
     const root = document.getElementById("pv");
     if (!root || !key) return;
     this._bind(root);
     const already = !root.hidden;
     this.key = key;
     this.page = Math.max(1, Math.round(Number(page) || 1));
-    this.zoom = false;
-    root.classList.remove("zoomed");
+    const find = (Array.isArray(opts.find) ? opts.find : []).filter(f => typeof f === "string" && f.trim()).slice(0, 3);
+    const area = opts.area && opts.area !== "whole" && ATH_AREAS[opts.area] ? opts.area : "";
+    this._mark = find.length || area ? { key, page: this.page, find, area, note: String(opts.note || "") } : null;
+    this.byAthena = !!opts.athena;
+    root.hidden = false;
+    // A whole page is too small to read on a phone: start zoomed in on what Athena marked.
+    this.zoom = !!this._mark && this._narrow();
+    this.zoomBy = 2.5;
+    this._applyZoom();
     this.pages = (RwManuals.files && RwManuals.files[key] && RwManuals.files[key].pages) || 0;
     root.hidden = false;
     document.body.classList.add("pv-on");
@@ -3536,6 +3574,12 @@ const PageViewer = {
   },
 
   _hash() { return `#pv/${encodeURIComponent(this.key)}/${this.page}`; },
+  _narrow() { return ((this.el(".pv-body") && this.el(".pv-body").clientWidth) || window.innerWidth || 400) < 700; },
+  _onMark() { return !!this._mark && this._mark.key === this.key && this._mark.page === this.page; },
+  _applyZoom() {
+    document.getElementById("pv").classList.toggle("zoomed", this.zoom);
+    this.el(".pv-page").style.width = this.zoom && this.zoomBy !== 2.5 ? Math.round(this.zoomBy * 100) + "%" : "";
+  },
   _replace() { try { history.replaceState(history.state, "", this._hash()); } catch (_) {} },
 
   _titleFor(key) {
@@ -3554,6 +3598,10 @@ const PageViewer = {
     this._seq++;
     this.el(".pv-img").removeAttribute("src");
     this.el(".pv-msg").textContent = "";
+    this.el(".pv-marks").innerHTML = "";
+    this.el(".pv-note").hidden = true;
+    this._mark = null;
+    this.byAthena = false;
     if (this._url) { URL.revokeObjectURL(this._url); this._url = ""; }
     if (!fromHistory) {
       if (this._pushed && history.state && history.state.pv) history.back();
@@ -3564,7 +3612,14 @@ const PageViewer = {
 
   _chrome() {
     const n = this.pages;
-    this.el(".pv-pg").textContent = n ? `Page ${this.page} of ${n}` : `Page ${this.page}`;
+    const pg = this.el(".pv-pg");
+    pg.textContent = n ? `Page ${this.page} of ${n}` : `Page ${this.page}`;
+    if (this._onMark() && this._mark.status) {
+      const s = document.createElement("span");
+      s.className = "pv-hl";
+      s.textContent = " · " + this._mark.status;
+      pg.appendChild(s);
+    }
     this.el(".pv-num").value = String(this.page);
     if (n) this.el(".pv-num").max = String(n);
     this.el(".pv-of").textContent = n ? `of ${n}` : "";
@@ -3586,11 +3641,14 @@ const PageViewer = {
     const msg = this.el(".pv-msg");
     const img = this.el(".pv-img");
     msg.textContent = `Loading page ${this.page}…`;
+    this.el(".pv-marks").innerHTML = "";
+    this._showNote();
+    if (this._onMark()) this._findMarks();
     try {
       const blob = await RwManuals.pageBlob(this.key, this.page, { w: this._width() });
       if (seq !== this._seq) return;
       const url = URL.createObjectURL(blob);
-      img.onload = () => { if (seq === this._seq) msg.textContent = ""; };
+      img.onload = () => { if (seq === this._seq) { msg.textContent = ""; this._drawMarks(); } };
       img.src = url;
       img.alt = `Page ${this.page}`;
       if (this._url) URL.revokeObjectURL(this._url);
@@ -3607,6 +3665,77 @@ const PageViewer = {
         : `Couldn't open page ${this.page}: ${e.message || e}.`;
       msg.innerHTML = `${msEscapeHtml(why)}<br><button type="button" data-pv="retry">Try again</button>`;
     }
+  },
+
+  /** Athena's answer along the bottom, on the page she opened. */
+  _showNote() {
+    const el = this.el(".pv-note");
+    const text = this._onMark() ? this._mark.note : "";
+    el.hidden = !text;
+    el.classList.remove("open");
+    if (text) el.innerHTML = `<b>Athena</b>${msEscapeHtml(text)}`;
+  },
+
+  /** Ask the server where Athena's words are on the page (once per opening). */
+  _findMarks() {
+    const mk = this._mark;
+    if (!mk.find.length || mk.boxes || mk.loading) return;
+    mk.status = "finding Athena's words…";
+    mk.loading = RwManuals.find(mk.key, mk.page, mk.find)
+      .then(j => { mk.boxes = Array.isArray(j.boxes) ? j.boxes : []; })
+      .catch(e => { mk.boxes = []; mk.failed = e.offline ? "offline" : "error"; })
+      .finally(() => { mk.loading = null; if (this._mark === mk) this._drawMarks(); });
+  },
+
+  /** Yellow boxes over the words (or a dashed frame round the part of a drawing), then zoom and scroll to them. */
+  _drawMarks() {
+    const mk = this._mark, img = this.el(".pv-img"), layer = this.el(".pv-marks");
+    if (!this._onMark() || !img.getAttribute("src") || !img.complete || !img.naturalWidth) return;
+    if (mk.find.length && !mk.boxes) { this._chrome(); return; }   // still looking
+    layer.innerHTML = "";
+    const pct = (v) => Math.round(v * 100000) / 1000 + "%";
+    const put = (r, cls, label) => {
+      const d = document.createElement("div");
+      d.className = "pv-mark" + (cls ? " " + cls : "");
+      d.style.left = pct(r.x); d.style.top = pct(r.y); d.style.width = pct(r.w); d.style.height = pct(r.h);
+      if (label) d.innerHTML = `<span>${msEscapeHtml(label)}</span>`;
+      layer.appendChild(d);
+    };
+    const boxes = (mk.boxes || []).filter(b => b && b.w > 0 && b.h > 0);
+    let focus = null;
+    for (const b of boxes) {
+      const r = { x: Math.max(0, b.x - 0.004), y: Math.max(0, b.y - 0.002), w: b.w + 0.008, h: b.h + 0.004 };
+      put(r);
+      if (!b.q || !focus) {   // the first passage decides where to look
+        focus = !focus || (b.q && !focus.q) ? { ...r, q: b.q || 0 }
+          : { x: Math.min(focus.x, r.x), y: Math.min(focus.y, r.y), w: Math.max(focus.x + focus.w, r.x + r.w) - Math.min(focus.x, r.x),
+              h: Math.max(focus.y + focus.h, r.y + r.h) - Math.min(focus.y, r.y), q: 0 };
+      }
+    }
+    if (!boxes.length && mk.area) {
+      const [x0, y0, x1, y1] = ATH_AREAS[mk.area];
+      focus = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+      put(focus, "area", "Athena looked here");
+    }
+    mk.status = boxes.length ? "highlighted by Athena" : mk.area ? "Athena looked at the marked part"
+      : mk.failed === "offline" ? "offline: can't mark Athena's words" : mk.failed ? "couldn't mark Athena's words" : "Athena's words aren't on this page";
+    this._chrome();
+    if (mk.placed) return;
+    mk.placed = true;
+    if (this.zoom) {
+      if (focus) this.zoomBy = Math.max(1.4, Math.min(2.5, 0.94 / Math.max(0.05, focus.w)));
+      else this.zoom = false;
+      this._applyZoom();
+    }
+    if (focus) requestAnimationFrame(() => this._scrollTo(focus));
+  },
+
+  _scrollTo(f) {
+    const body = this.el(".pv-body"), pg = this.el(".pv-page");
+    const W = pg.offsetWidth, H = pg.offsetHeight, bw = f.w * W;
+    const left = bw > body.clientWidth - 24 ? f.x * W - 12 : (f.x + f.w / 2) * W - body.clientWidth / 2;
+    body.scrollLeft = Math.max(0, pg.offsetLeft + left);
+    body.scrollTop = Math.max(0, pg.offsetTop + f.y * H - body.clientHeight * 0.3);
   },
 
   go(n) {
@@ -3645,11 +3774,12 @@ const PageViewer = {
       if (a === "close") this.close();
       else if (a === "prev") this.go(this.page - 1);
       else if (a === "next") this.go(this.page + 1);
-      else if (a === "zoom") { this.zoom = !this.zoom; root.classList.toggle("zoomed", this.zoom); this.load(); }
+      else if (a === "zoom") { this.zoom = !this.zoom; this.zoomBy = 2.5; this._applyZoom(); this.load(); }
       else if (a === "file") this.openFile();
       else if (a === "retry") this.load();
     });
     this.el(".pv-num").addEventListener("change", (e) => this.go(e.target.value));
+    this.el(".pv-note").addEventListener("click", (e) => e.currentTarget.classList.toggle("open"));
     // Swipe left / right for the next / previous page (not while zoomed).
     const body = this.el(".pv-body");
     let sx = 0, sy = 0, st = 0, multi = false;
@@ -3682,7 +3812,11 @@ document.addEventListener("click", (e) => {
   const a = e.target.closest && e.target.closest('a[href^="#pv/"]');
   if (!a) return;
   e.preventDefault();
-  PageViewer.openHash(a.getAttribute("href"));
+  const opts = {};   // a link from Athena's answer carries what to highlight
+  if (a.dataset.pvFind) { try { opts.find = JSON.parse(a.dataset.pvFind); } catch (_) {} }
+  if (a.dataset.pvArea) opts.area = a.dataset.pvArea;
+  if (a.dataset.pvNote) opts.note = a.dataset.pvNote;
+  PageViewer.openHash(a.getAttribute("href"), opts);
 }, true);
 /* =====================================================================
    Athena — voice assistant (talks to the Athena server on Railway)
@@ -3770,6 +3904,9 @@ const Athena = {
     hands.checked = localStorage.getItem("athena.hands") === "1";
     speak.addEventListener("change", () => { localStorage.setItem("athena.speak", speak.checked ? "1" : "0"); if (!speak.checked) this.stopSpeaking(); });
     hands.addEventListener("change", () => { localStorage.setItem("athena.hands", hands.checked ? "1" : "0"); });
+    const pages = document.getElementById("ath-pages");
+    pages.checked = localStorage.getItem("athena.pages") !== "0";
+    pages.addEventListener("change", () => { localStorage.setItem("athena.pages", pages.checked ? "1" : "0"); });
     const text = document.getElementById("ath-text");
     text.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); this.send(); }
@@ -4184,6 +4321,9 @@ const Athena = {
     this.busy = true;
     this._views = 0;
     this._qCost = 0;
+    this._lastQ = String(question || "");
+    // A page she opened for the last answer makes way, so the new answer can be seen.
+    if (window.PageViewer && PageViewer.byAthena && !document.getElementById("pv").hidden) PageViewer.close();
     this._setState("busy");
     document.getElementById("athena").classList.add("busy");
     this._add("ath-msg ath-me", this._esc(question));
@@ -4380,7 +4520,14 @@ const Athena = {
 
   _validAnswer(x) {
     if (!x || typeof x.answer !== "string" || typeof x.spoken !== "string" || !Array.isArray(x.sources)) return null;
+    const sh = x.show;
+    const show = sh && typeof sh === "object" && typeof sh.document === "string" && Number(sh.page) >= 1 ? {
+      document: sh.document, page: Math.round(Number(sh.page)),
+      find: (Array.isArray(sh.find) ? sh.find : []).filter(f => typeof f === "string" && f.trim()).map(f => f.trim().slice(0, 200)).slice(0, 3),
+      area: typeof sh.area === "string" && sh.area !== "whole" && ATH_AREAS[sh.area] ? sh.area : "",
+    } : null;
     return {
+      show,
       found: String(x.found || "yes"),
       answer: x.answer,
       spoken: x.spoken,
@@ -4396,12 +4543,26 @@ const Athena = {
     return [...seen.values()];
   },
 
+  /** Open pages by herself? (Asking to see one opens it either way.) */
+  _pagesOn() { return localStorage.getItem("athena.pages") !== "0"; },
+  _askedToSee(q) { return /\b(show|open|see|where)\b/i.test(q || "") && /\b(page|that|it|this|from|info|source|where)\b/i.test(q || ""); },
+
   _showAnswer(body, a) {
     const esc = (s) => this._esc(s);
     const docs = ManualSearch.manifest?.docs || [];
     const chips = [];
     const seen = new Set();
-    for (const s of a.sources) {
+    // The page to open, with the words to highlight (only pages on Railway can be shown with highlights).
+    const show = a.show || null;
+    const showMeta = show ? docs.find(d => d.key === show.document) : null;
+    const showHref = showMeta ? App._msDocUrl(showMeta, show.page) : "";
+    const canShow = !!(showMeta && showMeta.file && showHref.startsWith("#pv/"));
+    const opts = canShow ? { find: show.find, area: show.area, note: a.answer, athena: true } : null;
+    let sources = a.sources;
+    if (canShow && !sources.some(s => s.document === show.document && s.page === show.page)) {
+      sources = [{ document: show.document, page: show.page, url: "", title: "", what: "the page Athena opened" }, ...sources];
+    }
+    for (const s of sources) {
       if (s.url && /^https?:\/\//i.test(s.url)) {
         if (seen.has(s.url)) continue;
         seen.add(s.url);
@@ -4415,8 +4576,10 @@ const Athena = {
         const meta = docs.find(d => d.key === s.document);
         const href = meta ? App._msDocUrl(meta, s.page) : "";
         const name = meta ? App._msDocTitle(meta) : s.document;
+        const marks = canShow && s.document === show.document && s.page === show.page
+          ? ` data-pv-find="${esc(JSON.stringify(show.find))}" data-pv-area="${esc(show.area)}" data-pv-note="${esc(a.answer)}"` : "";
         chips.push(href
-          ? `<a class="ath-src" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(s.what)}">📘 ${esc(name)} · p. ${s.page}</a>`
+          ? `<a class="ath-src" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(s.what)}"${marks}>📘 ${esc(name)} · p. ${s.page}</a>`
           : `<span class="ath-src" title="${esc(s.what)}">📘 ${esc(name)} · p. ${s.page}</span>`);
       }
     }
@@ -4424,10 +4587,13 @@ const Athena = {
       : a.found === "partly" ? `<div class="ath-flag">Partly answered — check the pages</div>` : "";
     body.innerHTML = `${flag}<div class="ath-answer">${esc(a.answer).replace(/\n/g, "<br>")}</div>
       ${chips.length ? `<div class="ath-srcs">${chips.join("")}</div>` : ""}
-      <div class="ath-actions"><button class="ath-replay" type="button">🔊 Say it again</button></div>`;
+      <div class="ath-actions"><button class="ath-replay" type="button">🔊 Say it again</button>${canShow ? `<button class="ath-showpg" type="button">📍 Show on the page</button>` : ""}</div>`;
     body.querySelector(".ath-replay").addEventListener("click", () => { this._unlockSpeech(); this.speak(a.spoken || a.answer); });
+    const open = () => PageViewer.open(showMeta.file, show.page, opts);
+    if (canShow) body.querySelector(".ath-showpg").addEventListener("click", open);
     body.closest(".ath-msg").scrollIntoView({ block: "end", behavior: "smooth" });
     this.speak(a.spoken || a.answer);
+    if (canShow && (this._pagesOn() || this._askedToSee(this._lastQ))) open();
   },
 
   /* ---------- the tools (run on this device) ---------- */
@@ -9541,6 +9707,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <label id="ath-speak-wrap"><input type="checkbox" id="ath-speak" checked> 🔊 Read answers aloud</label>
       <label id="ath-voice-wrap" title="Athena's voice on this device. For a more natural voice, download a Premium voice in Settings → Accessibility → Spoken Content (iPhone: Voices; Mac: the ⓘ next to System voice).">Voice <select id="ath-voice" aria-label="Athena's voice"></select></label>
       <label id="ath-hands-wrap" title="After each answer Athena listens again. Say “thanks” or “stop” to end."><input type="checkbox" id="ath-hands"> Hands-free</label>
+      <label id="ath-pages-wrap" title="When Athena reads a value off a page, she opens that page with the words highlighted."><input type="checkbox" id="ath-pages" checked> 📖 Open pages</label>
       <span class="ath-status" id="ath-status"></span>
     </div>
     <div class="ath-input">
@@ -9560,8 +9727,9 @@ document.addEventListener("DOMContentLoaded", () => {
     <button type="button" data-pv="zoom" aria-label="Zoom in or out">🔍</button>
     <button type="button" data-pv="file" title="Open the whole PDF (best on a computer)">PDF</button>
   </div>
-  <div class="pv-body"><img class="pv-img" alt=""></div>
+  <div class="pv-body"><div class="pv-page"><img class="pv-img" alt=""><div class="pv-marks"></div></div></div>
   <div class="pv-msg" aria-live="polite"></div>
+  <div class="pv-note" hidden title="Tap to see all of it"></div>
   <div class="pv-nav">
     <button type="button" data-pv="prev" aria-label="Previous page">‹ Prev</button>
     <input type="number" class="pv-num" min="1" inputmode="numeric" aria-label="Page number">
