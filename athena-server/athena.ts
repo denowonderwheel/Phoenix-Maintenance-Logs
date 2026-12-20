@@ -28,6 +28,8 @@
  *   ATHENA_MONTHLY_CAP_USD   default 100 — Athena stops taking new questions once this month's
  *                            estimated Claude spending (all trackers and users together) reaches it; 0 = no limit
  *   ATHENA_MONTH_START_DAY   default 1 — the day of the month (1–28, UTC) the spending month starts
+ *   ATHENA_PROMPT_CACHE      default 1h — how long Claude keeps Athena's fixed instructions ready
+ *                            between questions (1h | 5m); see "Keeping the instructions ready" below
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -38,6 +40,14 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 const env = (k: string, d = "") => (Bun.env[k] ?? "").trim() || d;
 const MODEL = env("ATHENA_MODEL", "claude-opus-5-5");
 const EFFORT = env("ATHENA_EFFORT", "medium");
+// Keeping the instructions ready. Athena's tools and system prompt (about 10,000 tokens with the
+// web tools) are the same for every question and every person. Marked on their own, Claude stores
+// them once and each later question reads them for a twentieth of the price, instead of paying to
+// store them again as part of that question. "1h" keeps them through a working day as long as
+// someone asks at least once an hour (storing costs 2x the input price, once); "5m" is the plain
+// default (1.25x) and only helps when questions come within five minutes of each other.
+const PROMPT_TTL = env("ATHENA_PROMPT_CACHE", "1h") === "5m" ? "5m" : "1h";
+let markSystem = true;   // switched off for good if the API ever refuses the marker
 const PROJECTS = env("FIREBASE_PROJECTS", "phoenix-maintenance-logs,vekoma-demo").split(",").map(s => s.trim()).filter(Boolean);
 const ORIGINS = env("ALLOWED_ORIGINS", "https://denowonderwheel.github.io").split(",").map(s => s.trim()).filter(Boolean);
 const PER_USER = Number(env("DAILY_REQUESTS_PER_USER", "400")) || 400;
@@ -485,7 +495,9 @@ async function ask(req: Request): Promise<Response> {
   const params: any = {
     model: MODEL,
     max_tokens: 16000,
-    system: SYSTEM,
+    system: markSystem
+      ? [{ type: "text", text: SYSTEM, cache_control: PROMPT_TTL === "1h" ? { type: "ephemeral", ttl: "1h" } : { type: "ephemeral" } }]
+      : SYSTEM,
     tools: TOOLS,
     tool_choice: { type: "auto" },
     thinking: { type: "adaptive" },
@@ -511,12 +523,25 @@ async function ask(req: Request): Promise<Response> {
     let stream: any = null, recorded = false;
     try {
       send({ t: "start" });
-      stream = client.beta.messages.stream(params, { signal: abort.signal });
-      stream.on("text", (d: string) => send({ t: "text", d }));
-      stream.on("contentBlock", (b: any) => {
-        if (b.type === "tool_use" || b.type === "server_tool_use") send({ t: "call", name: b.name, input: b.input });
-      });
-      const message = await stream.finalMessage();
+      const run = () => {
+        stream = client.beta.messages.stream(params, { signal: abort.signal });
+        stream.on("text", (d: string) => send({ t: "text", d }));
+        stream.on("contentBlock", (b: any) => {
+          if (b.type === "tool_use" || b.type === "server_tool_use") send({ t: "call", name: b.name, input: b.input });
+        });
+        return stream.finalMessage();
+      };
+      let message: any;
+      try {
+        message = await run();
+      } catch (e: any) {
+        // The marker on the instructions was refused before anything was produced: carry on without it.
+        if (!(e?.status === 400 && Array.isArray(params.system) && /cache_control|ttl/i.test(String(e?.message || "")) && !abort.signal.aborted)) throw e;
+        console.error("the marker on Athena's instructions was refused; carrying on without it:", e?.message || e);
+        markSystem = false;
+        params.system = SYSTEM;
+        message = await run();
+      }
       const cost = costOf(message);
       recorded = true;
       const l = await recordSpend(who, cost, question);
@@ -1120,5 +1145,8 @@ Bun.serve({
     }
   },
 });
-console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY}`);
+// A fingerprint of this file, to check that what runs on Railway is what's in the repo (sha1sum athena.ts).
+let CODE = "";
+try { CODE = new Bun.CryptoHasher("sha1").update(new Uint8Array(await Bun.file(import.meta.path).arrayBuffer())).digest("hex").slice(0, 12); } catch { /* not essential */ }
+console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · instructions kept ${PROMPT_TTL} · code ${CODE || "?"}`);
 resumeIndexing();

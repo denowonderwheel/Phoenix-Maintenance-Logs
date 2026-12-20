@@ -47,8 +47,30 @@ Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
   takes no new questions until the next month; a question already under way may finish (up to $2
   over). `ATHENA_MONTH_START_DAY` (1–28, default 1, UTC) moves the start of the month, e.g. to
   match the day the Claude plan's monthly API credits renew.
+- From 80% of the limit, supervisors and admins also get a warning at the top of the tracker's
+  Dashboard (amber, then red once the limit is reached), without having to open Athena. They can
+  hide it; it comes back when the level changes or a new month starts.
 - It's an estimate: the Claude Console (Usage, Cost) has the exact figures. Update `PRICES` if
   the Claude prices change.
+
+## Keeping the cost per question down
+
+Athena's fixed instructions (her tools and system prompt, about 10,000 tokens with the web tools)
+are the same for every question and every person. The server marks them so Claude stores them
+once and later questions read them back at a twentieth of the input price, instead of paying to
+store them again with each question. In the first two real questions that re-storing was about
+43% of the cost.
+
+- `ATHENA_PROMPT_CACHE=1h` (the default) keeps them for an hour after the last question, so a
+  working day pays for storing them about once. Storing costs 2x the input price.
+- `ATHENA_PROMPT_CACHE=5m` keeps them five minutes (1.25x). Cheaper only if questions are nearly
+  always more than an hour apart.
+- To check it's working, look at a question's first log line in Railway: `cache_read_input_tokens`
+  should be around 10,000 (it is 0 on the first question after a quiet hour).
+- If the Claude API ever refuses the marker, the server logs it once and carries on without it.
+
+The startup log line ends with `code <12 characters>`: the first 12 characters of
+`sha1sum athena.ts`, to confirm that what runs on Railway is this file.
 
 ## Setup
 
@@ -64,7 +86,8 @@ Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
 Optional variables: `ATHENA_MODEL` (default `claude-opus-5-5`), `ATHENA_EFFORT` (default `medium`),
 `DAILY_REQUESTS_PER_USER` (default 400), `DAILY_REQUESTS_TOTAL` (default 3000),
 `DAILY_PAGES_PER_USER` (default 3000 page pictures), `FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`,
-`ATHENA_MONTHLY_CAP_USD` (default 100), `ATHENA_MONTH_START_DAY` (default 1).
+`ATHENA_MONTHLY_CAP_USD` (default 100), `ATHENA_MONTH_START_DAY` (default 1),
+`ATHENA_PROMPT_CACHE` (default `1h`).
 
 ## Changing it
 

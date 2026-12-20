@@ -752,6 +752,15 @@
   .ath-sp-t td { padding: 4px 0; border-bottom: 1px solid #f0f2f5; }
   .ath-sp-t .n { text-align: right; font-variant-numeric: tabular-nums; padding-left: 10px; white-space: nowrap; }
   .ath-cost { font-size: 11.5px; color: #777; margin-top: 6px; }
+  /* Dashboard: Athena is close to, or at, the month's limit (supervisors and admins) */
+  .dash-ath { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 8px 10px; margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; border: 1px solid #E9C46A; background: var(--goldL); color: #5A3D00; font-size: 14px; }
+  .dash-ath[hidden] { display: none; }
+  .dash-ath.over { border-color: #E3A1A1; background: #FDECEC; color: #7A1616; }
+  .dash-ath-txt { grid-column: 1; grid-row: 1; min-width: 0; }
+  .dash-ath-x { grid-column: 2; grid-row: 1; background: none; border: 0; margin: -4px -6px 0 0; padding: 6px 8px; font: inherit; font-size: 15px; line-height: 1; color: inherit; opacity: 0.7; cursor: pointer; }
+  .dash-ath .ath-meter { grid-column: 1 / -1; grid-row: 2; height: 8px; }
+  .dash-ath button.ghost { grid-column: 1 / -1; grid-row: 3; justify-self: start; padding: 6px 12px; font-size: 13px; }
+  .dash-ath-x:hover { opacity: 1; }
   .ath-log { flex: 1; overflow-y: auto; padding: 12px; background: #f6f7f9; -webkit-overflow-scrolling: touch; }
   .ath-msg { max-width: 92%; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; line-height: 1.45; word-wrap: break-word; }
   .ath-me { margin-left: auto; background: var(--navy); color: #fff; border-bottom-right-radius: 4px; width: fit-content; }
@@ -944,6 +953,7 @@
 <main>
   <!-- DASHBOARD -->
   <section id="tab-dash" class="tab-panel active">
+    <div id="dash-athena" class="dash-ath" role="status" hidden></div>
     <div class="grid cols-3">
       <div class="tile accent-navy">
         <div class="label">Latest cycle count</div>
@@ -1892,7 +1902,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
-          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds on this device; for a much more natural voice, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -4041,6 +4051,7 @@ const Athena = {
     this._renderSpend();
   },
   _renderSpend() {
+    this._renderDash();
     const el = document.getElementById("ath-spend");
     if (!el) return;
     const s = this._spend;
@@ -4058,7 +4069,7 @@ const Athena = {
       el.textContent = (lvl === "over" ? "⛔ Limit reached · " : (lvl === "warn" ? "⚠ " : "") + "This month ") + `~${this._money(s.usd)}${s.cap ? " of " + this._money(s.cap) : ""}`;
       el.title = "Athena's estimated spending this month. Tap for details.";
     }
-    if (lvl && !this._spendWarned) {
+    if (lvl && !this._spendWarned && !document.getElementById("athena")?.hidden) {
       this._spendWarned = true;
       this._note(lvl === "over"
         ? (P ? `Athena has reached this month's limit, so she won't take new questions until ${s.resets}.`
@@ -4066,6 +4077,32 @@ const Athena = {
         : (P ? `Heads up: Athena has used ${this._share(s.usd, s.cap)} of this month's limit.`
              : `Heads up: Athena has used about ${this._money(s.usd)} of this month's ${this._money(s.cap)} limit.`));
     }
+  },
+  /** Dashboard: warn supervisors and admins from 80% of the limit, without them having to open Athena. */
+  _renderDash() {
+    const el = document.getElementById("dash-athena");
+    if (!el) return;
+    const s = this._spend, lvl = Auth.canEdit() ? this._spendLevel(s) : "";
+    const key = lvl ? `${s.start || ""}|${lvl}` : "";
+    let gone = "";
+    try { gone = localStorage.getItem("athena.dashHidden") || ""; } catch (_) {}
+    if (!lvl || gone === key) { el.hidden = true; el.innerHTML = ""; return; }
+    const P = this._pctMode(s), pct = Math.min(100, s.usd / s.cap * 100);
+    const limit = P ? "this month's limit" : `this month's ${this._money(s.cap)} limit`;
+    const msg = lvl === "over"
+      ? `⛔ <b>Athena has reached ${limit}.</b> She takes no new questions until ${this._esc(s.resets)}.`
+      : `⚠ <b>Athena has used ${P ? this._share(s.usd, s.cap) : "about " + this._money(s.usd)} of ${limit}.</b> She stops taking new questions when it's used up. It resets on ${this._esc(s.resets)}.`;
+    el.className = "dash-ath " + lvl;
+    el.hidden = false;
+    el.innerHTML = `<div class="dash-ath-txt">${msg}</div>`
+      + `<button type="button" class="ghost" onclick="Athena.open(); Athena.showSpend()">Details</button>`
+      + `<button type="button" class="dash-ath-x" aria-label="Hide this warning" title="Hide until it changes" data-k="${this._esc(key)}" onclick="Athena._hideDash(this.dataset.k)">✕</button>`
+      + `<div class="ath-meter ${lvl}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(1)}" aria-label="Share of this month's limit used"><i style="width:${pct.toFixed(1)}%"></i></div>`;
+  },
+  /** Hidden until the level changes (warning → reached) or a new month starts. */
+  _hideDash(key) {
+    try { localStorage.setItem("athena.dashHidden", key); } catch (_) {}
+    this._renderDash();
   },
   async showSpend() {
     const card = this._add("ath-msg ath-bot", `<div class="ath-who">Athena's spending</div><div class="ath-body"><span class="ath-dots"><i></i><i></i><i></i></span></div>`);
@@ -4539,6 +4576,12 @@ const App = {
 
   /* Called by Auth.enterApp after user is authenticated. */
   start() {
+    // For the dashboard warning (supervisors and admins): how much of the month's limit Athena has used.
+    try { Athena._loadSpend(); } catch (_) {}
+    if (!this._visHooked) {
+      this._visHooked = true;
+      document.addEventListener("visibilitychange", () => { if (!document.hidden && this._started) { try { Athena._loadSpend(); } catch (_) {} } });
+    }
     if (this._started) { this.renderAll(); return; }
     this._started = true;
     this.attachListeners();
@@ -4550,6 +4593,7 @@ const App = {
     this._unsub = [];
     this._started = false;
     this._firstHistoryLoad = true;
+    try { Athena._spend = null; Athena._spendAt = 0; Athena._spendWarned = false; Athena._renderSpend(); } catch (_) {}
     this.state = { history: [], inspections: {}, technicians: [], reminders: [], users: [], settings: {}, invites: [], referenceDocs: [], parts: [], partsCatalog: [] };
   },
 
@@ -5169,6 +5213,9 @@ const App = {
     mode = mode === "dollars" ? "dollars" : "percent";
     const st = document.getElementById("ath-spend-mode-status");
     if (st) st.textContent = "Saving…";
+    const prev = this.state.athenaSpendDisplay;
+    this.state.athenaSpendDisplay = mode;          // show it at once on this device
+    try { Athena._renderSpend(); } catch (_) {}
     try {
       await setDoc(doc(db, "settings", "athena"), {
         spendDisplay: mode,
@@ -5182,7 +5229,9 @@ const App = {
     } catch (e) {
       console.error(e);
       if (st) st.textContent = "Couldn't save: " + e.message;
+      this.state.athenaSpendDisplay = prev;
       this.renderAthenaSettings();
+      try { Athena._renderSpend(); } catch (_) {}
     }
   },
   async initGreaseBaseline() {
