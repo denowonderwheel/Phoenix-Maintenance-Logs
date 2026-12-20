@@ -322,6 +322,39 @@
   .search-result .res-preview { margin-top: 10px; padding: 10px; background: #fafafa; border-left: 3px solid var(--gold); font-size: 12px; display: none; }
   .search-result.expanded .res-preview { display: block; }
   .search-empty { padding: 30px; text-align: center; color: #666; font-style: italic; border: 1px dashed #ccc; border-radius: 6px; }
+  /* ====== MANUAL SEARCH (Search tab + Reference admin tile) ====== */
+  .ms-group .search-group-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .ms-group .search-group-title select { font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; padding: 2px 6px; border-radius: 4px; border: 0; max-width: 60vw; }
+  .ms-info { border: 1px solid #ddd; border-top: 0; padding: 8px 12px; background: #FFF8E1; font-size: 12px; color: #5D4037; }
+  .ms-hit .res-meta { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  .ms-hit .res-meta .pg { font-weight: 700; color: var(--navy); white-space: nowrap; }
+  .ms-hit .ms-snippet, .ms-hit .ms-fullpage {
+    white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    background: #fafafa; border: 1px solid #eee; border-radius: 6px; padding: 8px 10px; color: #1c1c1c;
+  }
+  .ms-hit mark { background: #FFEB3B; padding: 0 2px; border-radius: 2px; font-weight: 700; }
+  .ms-hit .ms-fullpage { display: none; margin-top: 8px; max-height: 60vh; overflow: auto; }
+  .ms-hit.show-page .ms-fullpage { display: block; }
+  .ms-hit.show-page .ms-snippet { display: none; }
+  .ms-hit .res-actions { flex-wrap: wrap; align-items: center; }
+  .ms-hit .ms-open {
+    background: var(--navy); color: #fff; border: 0; padding: 5px 10px; border-radius: 6px;
+    font-size: 12px; font-weight: 700; text-decoration: none; display: inline-block;
+  }
+  .ms-hit .ms-open:hover { background: #2a4a82; }
+  .ms-hit .ms-pic { font-size: 11px; color: #856404; margin-top: 6px; }
+  .ms-more { text-align: center; }
+  .ms-notes-empty { font-size: 12px; color: #666; font-style: italic; margin: -6px 0 14px; }
+  .ms-admin-status { font-size: 12px; color: #333; margin-bottom: 10px; line-height: 1.5; }
+  .ms-admin-row { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid #eee; font-size: 12px; }
+  .ms-admin-row:first-child { border-top: 0; }
+  .ms-admin-row .ms-doc { flex: 1; min-width: 200px; }
+  .ms-admin-row .ms-doc .t { font-weight: 700; color: var(--navy); }
+  .ms-admin-row .ms-doc .s { color: #777; word-break: break-all; }
+  .ms-admin-row .ms-state { min-width: 160px; color: #444; }
+  .ms-admin-row button { font-size: 11px; padding: 4px 8px; }
+  .ms-admin-msg { font-size: 12px; margin-top: 10px; line-height: 1.5; }
+  .ms-admin-msg pre { background: #f6f6f6; border: 1px solid #ddd; border-radius: 4px; padding: 8px; white-space: pre-wrap; font-size: 11px; }
   /* ====== PERSON PICKER (chip multi-select) ====== */
   .person-picker {
     border: 1px solid #c5c5c5; border-radius: 6px; background: #fff;
@@ -1226,19 +1259,23 @@
 
   <!-- SEARCH -->
   <section id="tab-search" class="tab-panel">
-    <h2>Search Notes</h2>
+    <h2>Search</h2>
     <p style="font-size: 13px; color: #555; margin-top: -4px;">
-      Search across every note you've written — inspection item notes, daily inspection notes at the bottom of each sheet, and grease log entry notes.
-      Type one or more words. All words must match (AND). Case-insensitive.
+      Search the Phoenix manuals and parts books page by page — words, part numbers, bolt sizes or a section number like <code>4.10.3</code> —
+      plus every note you've written (inspection item notes, daily inspection notes and grease log notes; for notes, all words must match).
     </p>
 
     <div class="field" style="margin-bottom: 10px;">
-      <input type="text" id="search-input" placeholder="e.g.   yoke row 6   ·   intrasys   ·   slew bearing"
+      <input type="text" id="search-input" placeholder="e.g.   brake bolt torque   ·   lap bar sensor   ·   M16x50   ·   slew bearing"
              style="font-size: 16px; padding: 12px 14px;" autocomplete="off">
     </div>
 
     <div class="search-filters">
       <span class="search-filters-label">Search in:</span>
+      <label class="search-filter-toggle">
+        <input type="checkbox" id="search-src-manuals" checked>
+        <span>Manuals &amp; parts books</span>
+      </label>
       <label class="search-filter-toggle">
         <input type="checkbox" id="search-src-insp" checked>
         <span>Daily Inspection</span>
@@ -1408,6 +1445,19 @@
             <div id="ref-doc-status" style="font-size: 12px; color: #555; margin-top: 8px;"></div>
           </div>
         </details>
+      </div>
+    </div>
+
+    <!-- ====== MANUAL SEARCH INDEX (admin only) ====== -->
+    <div class="admin-only">
+      <div class="tile" style="margin-top: 12px; border-color: var(--navy);">
+        <div class="label" style="margin-bottom: 6px;">Manual search — page index for the Search tab</div>
+        <p style="font-size: 12px; margin: 4px 0 10px; color: #444;">
+          Reads every page of the manual and the reference documents above, so anyone can search them from the <b>Search</b> tab
+          (words, part numbers, bolt sizes, section numbers). Build it on a computer — the PDFs are big — and keep this page open until it says
+          <b>saved</b>. Rebuild whenever you upload, replace or add a PDF. Pages that are only a drawing or a scan have no text to search.
+        </p>
+        <div id="ms-admin"></div>
       </div>
     </div>
 
@@ -1671,6 +1721,7 @@
         <ul>
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
+          <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -1678,6 +1729,7 @@
         <ul>
           <li>Blue § numbers (like <b>4.2.2</b>) open the Vekoma manual at the right page.</li>
           <li>Admins can upload the manual to the cloud (Reference → Settings → <b>Upload PDF…</b> → Save) so § links work on every device.</li>
+          <li>After uploading or replacing a PDF, an admin rebuilds the search index: Reference → <b>Manual search</b> → <b>Rebuild search index</b> (on a computer; keep the page open until it says saved).</li>
           <li>The <b>technician roster</b> is who appears in the signature picker — a technician doesn't need a login to be on it.</li>
         </ul>
 
@@ -1879,7 +1931,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc,
-  onSnapshot, query, orderBy, serverTimestamp
+  onSnapshot, query, orderBy, serverTimestamp, getDocFromCache, Bytes
 } from "https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore.js";
 import {
   getStorage, ref as storageRef, uploadBytes, uploadBytesResumable, getDownloadURL, deleteObject
@@ -2740,6 +2792,571 @@ function manualRefLink(ref) {
   return `<a class="ref-link" href="${buildManualUrl(page)}" target="_blank" rel="noopener" title="Open manual §${ref} (PDF page ${page})">${ref}</a>`;
 }
 
+/* ============================================================
+   Manual search (no AI) — page-by-page text search of the manuals
+   ============================================================
+   - An admin builds the index once (Reference tab > Manual search). The
+     browser downloads each PDF from Storage (or the admin picks the file from
+     their computer), pdf.js reads the text of every page, and the result is
+     saved gzip-compressed in Firestore:
+        settings/searchIndex           manifest: version, documents, page counts
+        settings/searchIndex-0 … -N    page text, split to stay under 1 MB a doc
+   - Everyone else downloads it once per version (Firestore's offline cache
+     keeps a copy on the device) and searches it on the device. No server, no AI.
+   - Ranking is BM25. The tokenizer keeps part numbers, bolt sizes, device tags
+     and section numbers whole ("3030164", "M16x50", "-55Q1", "4.10.3") and also
+     indexes their pieces, so "M16" finds "M16x50". Plain words are stemmed
+     ("lubricating" = "lubrication"), a short synonym list widens the search
+     ("lap bar" also finds "restraint"), and a word that isn't in the manuals is
+     matched to close spellings / longer words ("lubricaton", "lubric"). */
+
+const MS_PDFJS_BASE = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/";
+const MS_MANIFEST_ID = "searchIndex";
+const MS_CHUNK_PREFIX = "searchIndex-";
+const MS_CHUNK_MAX_BYTES = 900 * 1024;   // Firestore allows 1 MiB per document
+const MS_PICTURE_WORDS = 40;             // fewer words than this = mostly drawing or scan
+const MS_MAX_PAGE_CHARS = 60000;
+const MS_MANUAL_KEY = "manual";
+const MS_K1 = 1.2, MS_B = 0.75;
+
+const MS_STOP = new Set(("a an and are as at be by for from has have how i if in into is it its of on or " +
+  "that the their there these this to was were what when where which who will with you your do does " +
+  "need needed should can about after all any also before but each get got must than then they too very why would").split(" "));
+
+// Each line is one group of words that mean the same thing in a maintenance
+// question. Multi-word entries count when all their words are in the question.
+const MS_SYNONYMS = [
+  ["grease", "lubricate", "lubrication", "lubricant", "lube"],
+  ["bolt", "screw", "fastener"],
+  ["torque", "tightening torque"],
+  ["check", "inspect", "inspection", "examine", "verify"],
+  ["replace", "exchange", "renew"],
+  ["restraint", "lap bar", "lapbar", "safety bar"],
+  ["wheel", "roller"],
+  ["sensor", "proximity switch", "initiator", "prox"],
+  ["e-stop", "emergency stop"],
+  ["interval", "frequency", "often"],
+  ["car", "vehicle", "train"],
+  ["wear", "worn"],
+  ["leak", "leakage"],
+  ["cable", "wire", "wiring"],
+  ["noise", "sound", "rattle"],
+  ["damage", "damaged", "broken", "defect", "defective", "crack"],
+  ["fault", "error", "alarm", "malfunction"],
+  ["troubleshooting", "trouble shooting", "fault finding"],
+  ["spec", "specification"],
+];
+
+/* ---------- text → search terms ---------- */
+
+// Light English stemmer: enough to make "lubricate / lubricated / lubricating /
+// lubrication", "brake / brakes / braking" and "replace / replacement" meet.
+function msStem(w) {
+  if (w.length <= 3 || !/^[a-z]+$/.test(w)) return w;
+  if (w.endsWith("ies") && w.length > 4) w = w.slice(0, -3) + "y";
+  else if (w.endsWith("sses")) w = w.slice(0, -2);
+  else if (w.endsWith("s") && !/(ss|us|is)$/.test(w)) w = w.slice(0, -1);
+  if (w.endsWith("ation") && w.length > 7) w = w.slice(0, -5) + "ate";
+  else if (w.endsWith("ction") && w.length > 6) w = w.slice(0, -3);
+  else if (w.endsWith("ment") && w.length > 7) w = w.slice(0, -4);
+  else if (w.endsWith("ing") && w.length > 5 && /[aeiouy]/.test(w.slice(0, -3))) w = w.slice(0, -3);
+  else if (w.endsWith("ed") && w.length > 4 && /[aeiouy]/.test(w.slice(0, -2))) w = w.slice(0, -2);
+  else if (w.endsWith("ly") && w.length > 5) w = w.slice(0, -2);
+  if (/([b-df-hj-np-tv-z])\1$/.test(w) && !/(ll|ss|zz)$/.test(w)) w = w.slice(0, -1);
+  if (w.endsWith("e") && w.length > 4) w = w.slice(0, -1);
+  return w;
+}
+
+function msTokenize(text) {
+  const out = [];
+  const lower = String(text || "").toLowerCase().replace(/\bm\s+(\d{1,2})\b/g, "m$1");  // "M 30" → "m30"
+  const re = /-?[a-z0-9]+(?:[-./×x][a-z0-9]+)*/g;
+  let m;
+  while ((m = re.exec(lower))) {
+    let tok = m[0];
+    const tag = tok.startsWith("-") && /\d/.test(tok) && /[a-z]/.test(tok);  // device tag like -55Q1
+    if (!tag) tok = tok.replace(/^-+/, "");
+    tok = tok.replace(/\.+$/, "");
+    if (!tok || MS_STOP.has(tok) || (tok.length === 1 && /[a-z]/.test(tok))) continue;
+    out.push(msStem(tok));
+    if (/[-./×]/.test(tok.slice(1)) || (/\d/.test(tok) && /x/.test(tok))) {
+      for (const piece of tok.split(/[-./×]|(?<=\d)x(?=\d)|(?<=m\d{1,2})x/)) {
+        if (piece && piece !== tok && piece.length > 1 && !MS_STOP.has(piece)) out.push(msStem(piece));
+      }
+    }
+    if (tag) out.push(tok.slice(1));
+  }
+  return out;
+}
+
+function msEditDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+function msEscapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/** HTML for `text` with every word that matches one of the search terms marked. */
+function msHighlight(text, terms) {
+  const re = /[A-Za-z0-9](?:[A-Za-z0-9\-./×]*[A-Za-z0-9])?/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(text))) {
+    out += msEscapeHtml(text.slice(last, m.index));
+    const w = m[0];
+    out += msTokenize(w).some(t => terms.has(t)) ? `<mark>${msEscapeHtml(w)}</mark>` : msEscapeHtml(w);
+    last = m.index + w.length;
+  }
+  return out + msEscapeHtml(text.slice(last));
+}
+
+/** A few lines around the lines of a page that match the most search terms. */
+function msSnippet(text, terms, maxChars = 650) {
+  const lines = text.split("\n");
+  const scores = lines.map(l => {
+    const lt = new Set(msTokenize(l));
+    let s = 0;
+    for (const t of lt) if (terms.has(t)) s++;
+    return s;
+  });
+  const order = scores.map((s, i) => [s, i]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  const keep = new Set();
+  for (const [, i] of order.slice(0, 4)) {
+    for (let k = Math.max(0, i - 1); k <= Math.min(lines.length - 1, i + 1); k++) keep.add(k);
+  }
+  if (!keep.size) for (let k = 0; k < Math.min(6, lines.length); k++) keep.add(k);
+  let out = "", prev = -2;
+  for (const i of [...keep].sort((a, b) => a - b)) {
+    out += (out ? (i !== prev + 1 ? "\n…\n" : "\n") : "") + lines[i];
+    prev = i;
+    if (out.length > maxChars) break;
+  }
+  return out.length > maxChars ? out.slice(0, maxChars) + " …" : out;
+}
+
+/* ---------- the search engine (runs on the device) ---------- */
+
+class MsEngine {
+  /** docs: manifest documents; pages: [{ d, p, t, h, pic }] */
+  constructor(docs, pages) {
+    this.docs = docs;
+    this.pages = pages;
+    this.post = new Map();   // term → [pageIndex, termFrequency, pageIndex, termFrequency, …]
+    this.len = new Array(pages.length);
+    this.toc = new Array(pages.length);
+    let total = 0;
+    pages.forEach((pg, i) => {
+      const toks = msTokenize(pg.t + "\n" + (pg.h || ""));
+      const tf = new Map();
+      for (const t of toks) tf.set(t, (tf.get(t) || 0) + 1);
+      for (const [t, f] of tf) {
+        let a = this.post.get(t);
+        if (!a) this.post.set(t, a = []);
+        a.push(i, f);
+      }
+      this.len[i] = toks.length;
+      this.toc[i] = (pg.t.match(/\.{8,}/g) || []).length >= 5;   // contents pages match everything
+      total += toks.length;
+    });
+    this.N = pages.length;
+    this.avgLen = total / Math.max(1, this.N);
+    this.synonyms = MS_SYNONYMS.map(g => g.map(w => msTokenize(w)).filter(a => a.length));
+    this._headTok = new Map();
+  }
+
+  /** Close spellings and longer words for a term that isn't in the manuals. */
+  _alternatives(t) {
+    if (t.length < 4) return [];
+    const alpha = /^[a-z]+$/.test(t);
+    const maxD = !alpha ? 0 : (t.length >= 8 ? 2 : (t.length >= 5 ? 1 : 0));
+    const found = [];
+    for (const [term, a] of this.post) {
+      if (term.length < 3) continue;
+      if ((term.length > t.length && term.startsWith(t)) ||
+          (maxD && msEditDistance(t, term, maxD) <= maxD)) found.push([term, a.length]);
+    }
+    return found.sort((x, y) => y[1] - x[1]).slice(0, 4).map(x => x[0]);
+  }
+
+  _headingTerms(i) {
+    let s = this._headTok.get(i);
+    if (!s) this._headTok.set(i, s = new Set(msTokenize(this.pages[i].h || "")));
+    return s;
+  }
+
+  /** Returns { hits: [{ i, s }], terms: Set, total, guessed: [typed words with no exact match] } */
+  search(query, { doc = null, limit = 10 } = {}) {
+    // A bare section number ("4.10.2") is looked up whole, not as "10" and "2".
+    const sec = String(query).trim().match(/^§?\s*(\d{1,2}(?:\.\d{1,2}){1,3})$/);
+    const qTerms = sec ? [sec[1]] : [...new Set(msTokenize(query))];
+    const empty = { hits: [], terms: new Set(), total: 0, guessed: [] };
+    if (!qTerms.length) return empty;
+
+    const weights = new Map();   // term → { w, g }  (g = which question word it stands for)
+    qTerms.forEach((t, g) => weights.set(t, { w: 1, g }));
+    const guessed = [];
+    qTerms.forEach((t, g) => {
+      if (this.post.has(t)) return;
+      const alts = this._alternatives(t);
+      if (!alts.length) return;
+      guessed.push(t);
+      for (const a of alts) if (!weights.has(a)) weights.set(a, { w: 0.8, g });
+    });
+    const qSet = new Set(qTerms);
+    for (const group of this.synonyms) {
+      const hit = group.findIndex(member => member.every(t => qSet.has(t)));
+      if (hit < 0) continue;
+      const g = qTerms.indexOf(group[hit][0]);
+      group.forEach((member, k) => {
+        if (k === hit) return;
+        for (const t of member) if (!weights.has(t) && this.post.has(t)) weights.set(t, { w: 0.5, g });
+      });
+    }
+
+    const acc = new Map();   // pageIndex → { s, g: Set }
+    for (const [t, { w, g }] of weights) {
+      const a = this.post.get(t);
+      if (!a) continue;
+      const n = a.length / 2;
+      const idf = Math.log(1 + (this.N - n + 0.5) / (n + 0.5));
+      for (let k = 0; k < a.length; k += 2) {
+        const i = a[k];
+        if (doc !== null && this.pages[i].d !== doc) continue;
+        const f = a[k + 1];
+        const s = w * idf * (f * (MS_K1 + 1)) / (f + MS_K1 * (1 - MS_B + MS_B * this.len[i] / this.avgLen));
+        let e = acc.get(i);
+        if (!e) acc.set(i, e = { s: 0, g: new Set() });
+        e.s += s;
+        e.g.add(g);
+      }
+    }
+
+    const nq = qTerms.length;
+    const ranked = [];
+    for (const [i, e] of acc) {
+      let s = e.s * (1 + 0.6 * (e.g.size / nq));          // covers more of the question
+      if (nq > 1 && e.g.size === nq) s *= 1.25;            // covers all of it
+      const head = this._headingTerms(i);
+      if (qTerms.some(t => head.has(t))) s *= 1.15;
+      if (this.toc[i]) s *= 0.4;
+      ranked.push({ i, s });
+    }
+    ranked.sort((a, b) => b.s - a.s);
+
+    // Words next to each other in the question that are also next to each other
+    // on the page ("lap bar", "brake caliper") move that page up.
+    const words = (String(query).toLowerCase().match(/[a-z0-9]+/g) || []).filter(w => !MS_STOP.has(w));
+    if (words.length > 1 && ranked.length > 1) {
+      const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pairs = [];
+      for (let k = 0; k + 1 < words.length; k++) pairs.push(new RegExp(`\\b${esc(words[k])}[\\s\\-]+${esc(words[k + 1])}`));
+      const top = ranked.slice(0, 60);
+      for (const r of top) {
+        const lt = this.pages[r.i].t.toLowerCase();
+        const n = pairs.filter(re => re.test(lt)).length;
+        if (n) r.s *= 1 + Math.min(0.6, 0.3 * n);
+      }
+      top.sort((a, b) => b.s - a.s);
+      ranked.splice(0, top.length, ...top);
+    }
+
+    return { hits: ranked.slice(0, limit), terms: new Set(weights.keys()), total: ranked.length, guessed };
+  }
+}
+
+/* ---------- building the index (admin, in the browser) ---------- */
+
+let msPdfJsPromise = null;
+function msLoadPdfJs() {
+  if (!msPdfJsPromise) {
+    msPdfJsPromise = (async () => {
+      const lib = await import(MS_PDFJS_BASE + "pdf.min.mjs");
+      try {
+        // Cross-origin module workers are blocked, so run the worker from a same-origin blob.
+        const src = await (await fetch(MS_PDFJS_BASE + "pdf.worker.min.mjs")).text();
+        const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+        lib.GlobalWorkerOptions.workerPort = new Worker(url, { type: "module" });
+      } catch (e) {
+        console.warn("pdf.js worker fallback:", e);
+        lib.GlobalWorkerOptions.workerSrc = MS_PDFJS_BASE + "pdf.worker.min.mjs";
+      }
+      return lib;
+    })().catch(e => { msPdfJsPromise = null; throw e; });
+  }
+  return msPdfJsPromise;
+}
+
+// Drawings often print title blocks and parts tables rotated 90°. Text is
+// grouped by writing direction and each group rebuilt line by line in its own
+// coordinates, so a parts table comes out one row per line
+// ("5  6  Bolt M16x50 8.8 ... 3030164").
+function msItemsToText(items) {
+  const groups = new Map();
+  for (const it of items) {
+    if (!it.str || !it.str.trim() || !it.transform) continue;
+    const [a, b] = it.transform;
+    const angle = Math.round(Math.atan2(b, a) / (Math.PI / 2)) * 90;
+    if (!groups.has(angle)) groups.set(angle, []);
+    groups.get(angle).push(it);
+  }
+  return [...groups.entries()]
+    .sort((g1, g2) => g2[1].length - g1[1].length)
+    .map(([angle, list]) => msRowsToText(list, angle))
+    .filter(Boolean)
+    .join("\n");
+}
+
+function msRowsToText(items, angle) {
+  const rad = (angle * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const rows = [];
+  for (const it of items) {
+    const [, , c, d, e, f] = it.transform;
+    const x = e * cos + f * sin;
+    const y = -e * sin + f * cos;
+    const h = Math.hypot(c, d) || it.height || 8;
+    let row = rows.find(r => Math.abs(r.y - y) <= Math.max(2, h * 0.4));
+    if (!row) { row = { y, h, parts: [] }; rows.push(row); }
+    row.parts.push({ x, w: it.width || 0, s: it.str });
+  }
+  rows.sort((a, b) => b.y - a.y);
+  return rows.map(r => {
+    r.parts.sort((a, b) => a.x - b.x);
+    let line = "", end = null;
+    for (const p of r.parts) {
+      if (end !== null) {
+        const gap = p.x - end;
+        line += gap > r.h * 1.5 ? "   " : (gap > r.h * 0.15 ? " " : "");
+      }
+      line += p.s;
+      end = p.x + p.w;
+    }
+    return line.replace(/\s+$/, "");
+  }).filter(Boolean).join("\n");
+}
+
+/** Section heading near the top of a page, e.g. "4.10 Fixed EC brakes" or "TS-G01". */
+function msFindHeading(text) {
+  for (const l of text.split("\n").slice(0, 12)) {
+    const m = l.trim().match(/^(\d{1,2}(?:\.\d{1,2}){1,3})\s+([A-Z][^.]{2,70})$/);
+    if (m) return `${m[1]} ${m[2].trim()}`;
+  }
+  const ts = text.match(/TS No\.?:?\s*(TS-[A-Z]\d{2})/);
+  return ts ? ts[1] : "";
+}
+
+/** PDF bytes → [{ p, t, h, pic }]. A page without its own heading carries the
+ *  last heading forward, so results show which section they're in. */
+async function msExtractPages(data, onProgress) {
+  const lib = await msLoadPdfJs();
+  const task = lib.getDocument({ data, disableFontFace: true, isEvalSupported: false, verbosity: 0 });
+  const pdf = await task.promise;
+  const pages = [];
+  let heading = "", headingPage = 0;
+  try {
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const tc = await page.getTextContent();
+      let text = msItemsToText(tc.items);
+      if (text.length > MS_MAX_PAGE_CHARS) text = text.slice(0, MS_MAX_PAGE_CHARS);
+      const words = (text.match(/\S+/g) || []).length;
+      const own = msFindHeading(text);
+      if (own) { heading = own; headingPage = n; }
+      else if (n - headingPage > 12) heading = "";   // far from the last heading: don't guess
+      const contents = (text.match(/\.{8,}/g) || []).length >= 3;   // a contents page is short but not a picture
+      pages.push({ p: n, t: text, h: heading, pic: words < MS_PICTURE_WORDS && !contents ? 1 : 0 });
+      page.cleanup();
+      if (onProgress && (n % 5 === 0 || n === pdf.numPages)) onProgress(n, pdf.numPages);
+    }
+  } finally {
+    await task.destroy();
+  }
+  return pages;
+}
+
+async function msDownload(url, onProgress) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(res.status === 403 || res.status === 404
+    ? `the tracker's link to this PDF doesn't work (HTTP ${res.status})`
+    : `download failed (HTTP ${res.status})`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (!res.body || !total) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    if (onProgress) onProgress(got / total);
+  }
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+
+async function msGzip(str) {
+  const stream = new Blob([str]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function msGunzip(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(stream).text();
+}
+
+/** Split pages into Firestore-sized parts: [{ gz: Uint8Array } | { json: string }]. */
+async function msPackChunks(pages) {
+  const enc = new TextEncoder();
+  const canGzip = typeof CompressionStream !== "undefined";
+  const target = canGzip ? 2.5 * 1024 * 1024 : MS_CHUNK_MAX_BYTES - 4096;
+  const groups = [];
+  let cur = [], size = 2;
+  for (const pg of pages) {
+    const s = enc.encode(JSON.stringify(pg)).length + 1;
+    if (cur.length && size + s > target) { groups.push(cur); cur = []; size = 2; }
+    cur.push(pg);
+    size += s;
+  }
+  if (cur.length) groups.push(cur);
+  const out = [];
+  const pack = async (group) => {
+    const json = JSON.stringify(group);
+    if (canGzip) {
+      const gz = await msGzip(json);
+      if (gz.length <= MS_CHUNK_MAX_BYTES || group.length === 1) { out.push({ gz }); return; }
+    } else if (enc.encode(json).length <= MS_CHUNK_MAX_BYTES || group.length === 1) {
+      out.push({ json });
+      return;
+    }
+    const mid = Math.ceil(group.length / 2);
+    await pack(group.slice(0, mid));
+    await pack(group.slice(mid));
+  };
+  for (const g of groups) await pack(g);
+  return out;
+}
+
+/** Save a freshly built index. Parts are written before the manifest, so a
+ *  phone never sees a manifest that points at parts that aren't there yet. */
+async function msSaveIndex(docsMeta, pages, onStep) {
+  const version = Date.now().toString(36);
+  const chunks = await msPackChunks(pages);
+  let prevChunks = 0;
+  try {
+    const prev = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
+    if (prev.exists()) prevChunks = Number(prev.data().chunks) || 0;
+  } catch (_) {}
+  for (let i = 0; i < chunks.length; i++) {
+    if (onStep) onStep(i + 1, chunks.length);
+    const c = chunks[i];
+    await setDoc(doc(db, "settings", MS_CHUNK_PREFIX + i), c.gz
+      ? { version, part: i, gz: Bytes.fromUint8Array(c.gz) }
+      : { version, part: i, json: c.json });
+  }
+  const totalPages = pages.length;
+  const picturePages = pages.filter(p => p.pic).length;
+  await setDoc(doc(db, "settings", MS_MANIFEST_ID), {
+    format: 1,
+    version,
+    chunks: chunks.length,
+    docs: docsMeta,
+    totalPages,
+    picturePages,
+    builtAt: serverTimestamp(),
+    builtBy: (Auth.profile && Auth.profile.uid) || "",
+    builtByName: (Auth.profile && (Auth.profile.displayName || Auth.profile.email)) || "",
+  });
+  for (let i = chunks.length; i < prevChunks; i++) {
+    try { await deleteDoc(doc(db, "settings", MS_CHUNK_PREFIX + i)); } catch (_) {}
+  }
+  return { version, chunks: chunks.length, totalPages, picturePages };
+}
+
+/* ---------- loading the index on any device ---------- */
+
+const ManualSearch = {
+  engine: null,
+  manifest: null,     // null = not loaded yet or no index
+  state: "idle",      // idle | loading | ready | none | error
+  error: null,
+  _loading: null,
+  _checkedAt: 0,
+
+  /** Load (or refresh) the index. Resolves to the engine, or null when no index exists. */
+  ensure({ force = false } = {}) {
+    if (this._loading) return this._loading;
+    if (!force && (this.state === "ready" || this.state === "none") && Date.now() - this._checkedAt < 5 * 60 * 1000) {
+      return Promise.resolve(this.engine);
+    }
+    if (this.state !== "ready") this.state = "loading";
+    this._loading = (async () => {
+      try {
+        const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
+        this._checkedAt = Date.now();
+        if (!snap.exists()) {
+          this.manifest = null; this.engine = null; this.state = "none"; this.error = null;
+          return null;
+        }
+        const man = snap.data();
+        if (this.engine && this.manifest && this.manifest.version === man.version) {
+          this.manifest = man; this.state = "ready";
+          return this.engine;
+        }
+        const pages = [];
+        for (let i = 0; i < (Number(man.chunks) || 0); i++) {
+          const ref = doc(db, "settings", MS_CHUNK_PREFIX + i);
+          let data = null;
+          try {
+            const c = await getDocFromCache(ref);
+            if (c.exists() && c.data().version === man.version) data = c.data();
+          } catch (_) { /* not on this device yet */ }
+          if (!data) {
+            const s = await getDoc(ref);
+            data = s.exists() ? s.data() : null;
+          }
+          if (!data || data.version !== man.version) {
+            throw new Error("the index is being rebuilt right now — try again in a minute");
+          }
+          const json = data.gz ? await msGunzip(data.gz.toUint8Array()) : data.json;
+          for (const pg of JSON.parse(json)) pages.push(pg);
+        }
+        this.engine = new MsEngine(man.docs || [], pages);
+        this.manifest = man;
+        this.state = "ready";
+        this.error = null;
+        return this.engine;
+      } catch (e) {
+        console.error("manual search index:", e);
+        this.error = e;
+        if (!this.engine) this.state = "error";
+        throw e;
+      } finally {
+        this._loading = null;
+      }
+    })();
+    return this._loading;
+  },
+
+  /** Forget the cached copy so the next search loads the newest index. */
+  invalidate() { this._checkedAt = 0; },
+};
+window.ManualSearch = ManualSearch;
+
 const App = {
   state: { history: [], inspections: {}, technicians: [], reminders: [], users: [], settings: {}, invites: [], referenceDocs: [], parts: [], partsCatalog: [] },
   _unsub: [],
@@ -2838,6 +3455,7 @@ const App = {
         const inp = document.getElementById("setting-manual-path");
         if (inp && document.activeElement !== inp) inp.value = this.state.settings.manualPath || "";
         if (document.getElementById("insp-sections")) this.renderInspection();
+        this.renderManualSearchAdmin();
       },
       (err) => { console.error("settings listener:", err); }
     ));
@@ -2871,6 +3489,7 @@ const App = {
         }));
         this.renderReferenceLibrary();
         this.renderReferenceDocsEditor();
+        this.renderManualSearchAdmin();
       },
       (err) => { console.error("reference docs listener:", err); }
     ));
@@ -5447,7 +6066,10 @@ const App = {
     // Wire filter checkboxes to re-run on change
     const inspBox   = document.getElementById("search-src-insp");
     const greaseBox = document.getElementById("search-src-grease");
-    [inspBox, greaseBox].forEach(box => {
+    const manualsBox = document.getElementById("search-src-manuals");
+    this._msBindResults(document.getElementById("search-results"));
+    if (manualsBox && manualsBox.checked) this._msLoad();   // fetch the newest index in the background
+    [inspBox, greaseBox, manualsBox].forEach(box => {
       if (!box || box.dataset.bound) return;
       box.addEventListener("change", () => this._runSearch(inp.value));
       box.dataset.bound = "1";
@@ -5464,7 +6086,7 @@ const App = {
 
     const q = (query || "").trim().toLowerCase();
     if (q.length === 0) {
-      summary.innerHTML = `<i>Type words above to start searching.</i>`;
+      summary.innerHTML = `<i>Type words above to start searching.</i> Try <code>brake bolt torque</code>, <code>lap bar sensor</code>, a part number, or a manual section like <code>4.10.3</code>.`;
       host.innerHTML = "";
       return;
     }
@@ -5555,20 +6177,30 @@ const App = {
     });
     }  // end if (searchGrease)
 
-    // Edge case: if user un-checks both filters
-    if (!searchInsp && !searchGrease) {
+    // Edge case: if user un-checks every source
+    const searchManuals = document.getElementById("search-src-manuals")?.checked === true;
+    if (!searchInsp && !searchGrease && !searchManuals) {
       summary.innerHTML = `<i>Pick at least one source above to search in.</i>`;
       host.innerHTML = "";
       return;
     }
 
+    // Manual pages (ranked, best first) go above the notes.
+    const manual = searchManuals ? this._manualSearchBlock(query) : null;
+    const notesOn = searchInsp || searchGrease;
+
     const total = inspResults.length + greaseResults.length;
+    if (total === 0 && manual) {
+      summary.innerHTML = `Results for <code>${this.escape(query)}</code> · <b>${manual.summary}</b>${notesOn ? " · 0 notes" : ""}`;
+      host.innerHTML = manual.html + (notesOn ? `<div class="ms-notes-empty">No notes match all of these words.</div>` : "");
+      return;
+    }
     if (total === 0) {
       summary.innerHTML = `<b>0 results</b> for <code>${this.escape(query)}</code>`;
       host.innerHTML = `<div class="search-empty">No notes match all of these words: <b>${tokens.map(t => `<code>${this.escape(t)}</code>`).join(" ")}</b>.<br><br>Tip: try fewer words or different terms (e.g. "yoke" instead of "yoke fitting"). Searches are case-insensitive but substrings must match exactly.</div>`;
       return;
     }
-    summary.innerHTML = `<b>${total}</b> result${total === 1 ? "" : "s"} for <code>${this.escape(query)}</code> · ${inspResults.length} inspection note${inspResults.length === 1 ? "" : "s"}, ${greaseResults.length} grease entr${greaseResults.length === 1 ? "y" : "ies"}`;
+    summary.innerHTML = `${manual ? `Results for <code>${this.escape(query)}</code> · <b>${manual.summary}</b> · ` : ""}<b>${total}</b> note${total === 1 ? "" : "s"}${manual ? "" : ` for <code>${this.escape(query)}</code>`} · ${inspResults.length} inspection note${inspResults.length === 1 ? "" : "s"}, ${greaseResults.length} grease entr${greaseResults.length === 1 ? "y" : "ies"}`;
 
     const renderInspResult = (r) => {
       const contextParts = [];
@@ -5649,8 +6281,392 @@ const App = {
         ${greaseResults.map(renderGreaseResult).join("")}
       </div>`;
     }
-    host.innerHTML = html;
+    host.innerHTML = (manual ? manual.html : "") + html;
   },
+
+  /* ===== Manual search — results on the Search tab ===== */
+  _msShown: 10,
+  _msLastQuery: "",
+  _msDocFilter: "",
+  _msLast: null,       // last search result, for "Read whole page"
+
+  /** Title of an indexed document, preferring its current name in the library. */
+  _msDocTitle(meta) {
+    if (!meta) return "Document";
+    if (meta.key && meta.key.startsWith("ref:")) {
+      const r = (this.state.referenceDocs || []).find(x => "ref:" + x.id === meta.key);
+      if (r && r.title) return r.title;
+    }
+    return meta.title || "Document";
+  },
+
+  /** Link to a page of an indexed document, using the path saved today (so a
+   *  re-uploaded PDF still opens) and falling back to the path it was indexed from. */
+  _msDocUrl(meta, page) {
+    if (!meta) return "";
+    if (meta.key === MS_MANUAL_KEY) return buildManualUrl(page);
+    if (meta.key && meta.key.startsWith("ref:")) {
+      const r = (this.state.referenceDocs || []).find(x => "ref:" + x.id === meta.key);
+      if (r && r.path) return buildPdfUrl(r.path, page);
+    }
+    return meta.source ? buildPdfUrl(meta.source, page) : "";
+  },
+
+  _msRerun() {
+    const inp = document.getElementById("search-input");
+    this._runSearch(inp ? inp.value : "");
+  },
+
+  /** Starts loading the index if needed, then re-runs the current search. */
+  _msLoad(force) {
+    ManualSearch.ensure({ force: !!force })
+      .catch(() => {})
+      .then(() => {
+        if (document.getElementById("tab-search")?.classList.contains("active")) this._msRerun();
+      });
+  },
+
+  /** The "Manuals & parts books" block of the Search tab: { html, summary, count }. */
+  _manualSearchBlock(query) {
+    const esc = (s) => this.escape(s);
+    if (query !== this._msLastQuery) { this._msShown = 10; this._msLastQuery = query; }
+    const wrap = (inner, title = "Manuals &amp; parts books") =>
+      `<div class="search-group ms-group"><div class="search-group-title"><span>${title}</span></div>${inner}</div>`;
+
+    if (ManualSearch.state === "idle" || (ManualSearch.state === "loading" && !ManualSearch.engine)) {
+      if (ManualSearch.state === "idle") this._msLoad();
+      return { count: 0, summary: "manuals loading…",
+        html: wrap(`<div class="ms-info">Loading the manual index… (the first time on this device takes a few seconds)</div>`) };
+    }
+    if (ManualSearch.state === "none") {
+      return { count: 0, summary: "manuals not indexed yet",
+        html: wrap(`<div class="ms-info">The manuals haven't been indexed for searching yet.${Auth.isAdmin()
+          ? ` Build the index on the <b>Reference</b> tab → <b>Manual search</b>.`
+          : ` Ask an admin to build it (Reference tab → Manual search).`}</div>`) };
+    }
+    if (ManualSearch.state === "error" || !ManualSearch.engine) {
+      const e = ManualSearch.error;
+      const why = e && e.code === "permission-denied"
+        ? "this account isn't allowed to read it (Firestore rules)"
+        : (e && e.message) || "unknown error";
+      return { count: 0, summary: "manuals unavailable",
+        html: wrap(`<div class="ms-info">Couldn't load the manual index: ${esc(why)}.
+          <button class="ghost" data-ms-act="retry" style="margin-left:6px; font-size:12px; padding:3px 10px;">Try again</button></div>`) };
+    }
+
+    const eng = ManualSearch.engine;
+    const docs = eng.docs || [];
+    if (this._msDocFilter !== "" && !docs[Number(this._msDocFilter)]) this._msDocFilter = "";
+    const docFilter = this._msDocFilter === "" ? null : Number(this._msDocFilter);
+    const res = eng.search(query, { doc: docFilter, limit: this._msShown });
+    this._msLast = res;
+
+    const filterSel = docs.length > 1
+      ? `<select data-ms-act="doc" aria-label="Which document to search">
+          <option value="">All documents</option>
+          ${docs.map((d, i) => `<option value="${i}" ${String(i) === this._msDocFilter ? "selected" : ""}>${esc(this._msDocTitle(d))}</option>`).join("")}
+        </select>`
+      : "";
+    const title = `<span>Manuals &amp; parts books${res.total ? ` · ${res.total} page${res.total === 1 ? "" : "s"}` : ""}</span>${filterSel}`;
+
+    // "4.10.3" / "§4.10.3" → straight to that section of the manual.
+    let sectionCard = "";
+    const sec = String(query).trim().match(/^§?\s*(\d{1,2}(?:\.\d{1,2}){1,3})$/);
+    if (sec && typeof SECTION_PAGES !== "undefined" && SECTION_PAGES[sec[1]]) {
+      const pg = SECTION_PAGES[sec[1]];
+      sectionCard = `<div class="search-result ms-hit">
+        <div class="res-meta"><span><b>Manual §${esc(sec[1])}</b></span><span class="pg">page ${pg}</span></div>
+        <div class="res-actions"><a class="ms-open" href="${esc(buildManualUrl(pg))}" target="_blank" rel="noopener">Open §${esc(sec[1])} (page ${pg})</a></div>
+      </div>`;
+    }
+
+    let info = "";
+    if (res.guessed.length) {
+      const typed = String(query).split(/\s+/).filter(w => msTokenize(w).some(t => res.guessed.includes(t)));
+      info = `<div class="ms-info">No exact match for ${(typed.length ? typed : res.guessed).map(t => `<b>${esc(t)}</b>`).join(", ")} — showing close spellings and longer words.</div>`;
+    }
+
+    if (!res.hits.length) {
+      const inDoc = docFilter !== null ? ` in <b>${esc(this._msDocTitle(docs[docFilter]))}</b>` : "";
+      return { count: 0, summary: "0 manual pages",
+        html: `<div class="search-group ms-group"><div class="search-group-title">${title}</div>${sectionCard}
+          <div class="ms-info">No manual pages match${inDoc}. Try other words, a part number, or fewer words.</div></div>` };
+    }
+
+    const cards = res.hits.map(h => {
+      const pg = eng.pages[h.i];
+      const meta = docs[pg.d] || {};
+      const url = this._msDocUrl(meta, pg.p);
+      const open = url
+        ? `<a class="ms-open" href="${esc(url)}" target="_blank" rel="noopener">Open page ${pg.p}</a>`
+        : `<span style="font-size:11px;color:#C62828;">This document is no longer in the library</span>`;
+      const pic = pg.pic ? `<div class="ms-pic">📐 Little text on this page — probably a drawing. Open the page to see it.</div>` : "";
+      return `<div class="search-result ms-hit" data-i="${h.i}">
+        <div class="res-meta"><span><b>${esc(this._msDocTitle(meta))}</b></span><span class="pg">page ${pg.p}</span></div>
+        ${pg.h ? `<div class="res-context">${esc(pg.h)}</div>` : ""}
+        <div class="ms-snippet">${msHighlight(msSnippet(pg.t, res.terms), res.terms)}</div>
+        ${pic}
+        <div class="ms-fullpage"></div>
+        <div class="res-actions">${open}<button class="ghost" data-ms-act="page">Read whole page</button></div>
+      </div>`;
+    }).join("");
+    const more = res.total > res.hits.length
+      ? `<div class="search-result ms-more"><button class="ghost" data-ms-act="more">Show more pages (${res.total - res.hits.length} left)</button></div>`
+      : "";
+    return {
+      count: res.total,
+      summary: `${res.total} manual page${res.total === 1 ? "" : "s"}`,
+      html: `<div class="search-group ms-group"><div class="search-group-title">${title}</div>${info}${sectionCard}${cards}${more}</div>`,
+    };
+  },
+
+  /** Clicks and changes inside the Search results (bound once). */
+  _msBindResults(host) {
+    if (!host || host.dataset.msBound) return;
+    host.dataset.msBound = "1";
+    host.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-ms-act]");
+      if (!btn || btn.tagName === "SELECT") return;
+      const act = btn.dataset.msAct;
+      if (act === "more") { this._msShown += 10; this._msRerun(); }
+      else if (act === "retry") { ManualSearch.state = "idle"; this._msLoad(true); this._msRerun(); }
+      else if (act === "page") {
+        const card = btn.closest(".ms-hit");
+        const eng = ManualSearch.engine;
+        if (!card || !eng) return;
+        const box = card.querySelector(".ms-fullpage");
+        if (!card.classList.contains("show-page") && box && !box.dataset.filled) {
+          const pg = eng.pages[Number(card.dataset.i)];
+          const terms = (this._msLast && this._msLast.terms) || new Set();
+          box.innerHTML = pg && pg.t ? msHighlight(pg.t, terms) : "<i>No text on this page.</i>";
+          box.dataset.filled = "1";
+        }
+        card.classList.toggle("show-page");
+        btn.textContent = card.classList.contains("show-page") ? "Hide page text" : "Read whole page";
+      }
+    });
+    host.addEventListener("change", (ev) => {
+      const sel = ev.target.closest("select[data-ms-act='doc']");
+      if (!sel) return;
+      this._msDocFilter = sel.value;
+      this._msShown = 10;
+      this._msRerun();
+    });
+  },
+
+  /* ===== Manual search — admin index builder (Reference tab) ===== */
+  _msAdmin: null,
+  _msAdminManifest: undefined,   // undefined = not fetched yet, null = no index
+
+  /** The documents that can be indexed: the manual, then the reference library. */
+  _msSourceDocs() {
+    const manualPath = (getManualPath() || "").trim();
+    const fileKey = (p) => this._msShortSource(p).toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const isSame = (p) => !!p && !!manualPath && (p === manualPath || fileKey(p) === fileKey(manualPath));
+    // If the manual is also in the library, it's indexed once, under the name it
+    // has there, and downloaded from the library's copy when the manual setting
+    // points at a file on someone's computer.
+    const same = (this.state.referenceDocs || []).find(r => isSame((r.path || "").trim()));
+    const manualFetch = !/^https?:\/\//i.test(buildPdfUrl(manualPath)) && same ? same.path.trim() : manualPath;
+    const list = [{ key: MS_MANUAL_KEY, title: same && same.title ? same.title : "Operation & Maintenance Manual", path: manualFetch, dupOf: "",
+                    note: "the manual the inspection Ref links open" }];
+    for (const r of this.state.referenceDocs || []) {
+      const p = (r.path || "").trim();
+      list.push({ key: "ref:" + r.id, title: r.title, path: p, dupOf: isSame(p) ? "manual" : "" });
+    }
+    return list;
+  },
+
+  _msShortSource(path) {
+    if (!path) return "(no path set)";
+    const m = path.match(/\/o\/([^?#]+)/);
+    const name = m ? decodeURIComponent(m[1]) : path;
+    return name.split(/[\\/]/).pop() || name;
+  },
+
+  async _msFetchAdminManifest() {
+    try {
+      const snap = await getDoc(doc(db, "settings", MS_MANIFEST_ID));
+      this._msAdminManifest = snap.exists() ? snap.data() : null;
+    } catch (e) {
+      console.warn("manual index manifest:", e);
+      this._msAdminManifest = null;
+    }
+    this.renderManualSearchAdmin();
+  },
+
+  renderManualSearchAdmin() {
+    const host = document.getElementById("ms-admin");
+    if (!host) return;
+    if (!Auth.isAdmin()) { host.innerHTML = ""; return; }
+    const st = this._msAdmin || (this._msAdmin = { files: {}, skip: {}, status: {}, busy: false, msg: "" });
+    if (this._msAdminManifest === undefined) {
+      this._msAdminManifest = null;
+      this._msFetchAdminManifest();
+    }
+    const esc = (s) => this.escape(s);
+    const man = this._msAdminManifest;
+    const indexed = new Map(((man && man.docs) || []).map(d => [d.key, d]));
+
+    let status;
+    if (man) {
+      const when = man.builtAt && man.builtAt.toDate ? man.builtAt.toDate().toLocaleString() : "recently";
+      status = `<b>Index in use:</b> ${(man.docs || []).length} document${(man.docs || []).length === 1 ? "" : "s"}, ` +
+        `${Number(man.totalPages || 0).toLocaleString()} pages` +
+        (man.picturePages ? ` (${Number(man.picturePages).toLocaleString()} have little or no text — drawings or scans)` : "") +
+        ` · built ${esc(when)}${man.builtByName ? ` by ${esc(man.builtByName)}` : ""}.`;
+    } else {
+      status = `<b>No index yet.</b> The Search tab can't search the manuals until you build one.`;
+    }
+
+    const rows = this._msSourceDocs().map(d => {
+      const k = esc(d.key);
+      const file = st.files[d.key];
+      const was = indexed.get(d.key);
+      let note;
+      if (d.dupOf) note = "Same PDF as the manual — searched once, as the manual.";
+      else if (st.status[d.key]) note = st.status[d.key];
+      else if (!was) note = "Not in the index yet.";
+      else if (was.source && was.source !== d.path) note = "⚠ PDF changed since the index was built — rebuild.";
+      else note = `In the index · ${Number(was.pages || 0).toLocaleString()} pages`;
+      const src = file
+        ? `📄 From this computer: ${esc(file.name)} (${(file.size / 1048576).toFixed(1)} MB)
+           <button class="ghost" data-key="${k}" onclick="App.msClearFile(this)" ${st.busy ? "disabled" : ""}>Use the tracker's copy</button>`
+        : esc(this._msShortSource(d.path));
+      return `<div class="ms-admin-row">
+        <input type="checkbox" data-key="${k}" onchange="App.msToggleDoc(this)" ${d.dupOf ? "disabled" : (st.skip[d.key] ? "" : "checked")} ${st.busy ? "disabled" : ""}
+               aria-label="Include ${esc(d.title)}" style="margin-top:2px;">
+        <div class="ms-doc"><div class="t">${esc(d.title)}${d.note ? ` <span style="font-weight:400;color:#777;">— ${esc(d.note)}</span>` : ""}</div><div class="s">${src}</div></div>
+        <div class="ms-state" id="ms-state-${k.replace(/[^A-Za-z0-9_-]/g, "_")}">${note}</div>
+        ${d.dupOf ? "" : `<button class="ghost" data-key="${k}" onclick="App.msPickFile(this)" ${st.busy ? "disabled" : ""}>Use a file from this computer…</button>`}
+      </div>`;
+    }).join("");
+
+    host.innerHTML = `
+      <div class="ms-admin-status">${status}</div>
+      <div>${rows}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <button class="primary" onclick="App.msBuildIndex()" ${st.busy ? "disabled" : ""}>${st.busy ? "Building…" : (man ? "Rebuild search index" : "Build search index")}</button>
+      </div>
+      <div class="ms-admin-msg" id="ms-admin-msg">${st.msg || ""}</div>`;
+  },
+
+  _msSetRowState(key, html) {
+    const st = this._msAdmin;
+    st.status[key] = html;
+    const el = document.getElementById("ms-state-" + key.replace(/[^A-Za-z0-9_-]/g, "_"));
+    if (el) el.innerHTML = html;
+  },
+
+  _msSetMsg(html) {
+    this._msAdmin.msg = html;
+    const el = document.getElementById("ms-admin-msg");
+    if (el) el.innerHTML = html;
+  },
+
+  msToggleDoc(box) {
+    const st = this._msAdmin;
+    if (!st || st.busy) return;
+    st.skip[box.dataset.key] = !box.checked;
+  },
+
+  msPickFile(btn) {
+    const key = btn.dataset.key;
+    this._pickPdfFile((file) => {
+      this._msAdmin.files[key] = file;
+      delete this._msAdmin.status[key];
+      this.renderManualSearchAdmin();
+    });
+  },
+
+  msClearFile(btn) {
+    delete this._msAdmin.files[btn.dataset.key];
+    delete this._msAdmin.status[btn.dataset.key];
+    this.renderManualSearchAdmin();
+  },
+
+  async msBuildIndex() {
+    if (!Auth.isAdmin()) { alert("Admins only."); return; }
+    const st = this._msAdmin;
+    if (!st || st.busy) return;
+    const docs = this._msSourceDocs().filter(d => !d.dupOf && !st.skip[d.key]);
+    if (!docs.length) { this._msSetMsg("Tick at least one document to index."); return; }
+    st.busy = true;
+    st.status = {};
+    st.msg = "";
+    this.renderManualSearchAdmin();
+    const esc = (s) => this.escape(s);
+    const metas = [];
+    const pages = [];
+    const failed = [];
+    try {
+      for (const d of docs) {
+        const set = (html) => this._msSetRowState(d.key, html);
+        try {
+          const file = st.files[d.key];
+          let bytes;
+          if (file) {
+            set("Reading the file…");
+            bytes = new Uint8Array(await file.arrayBuffer());
+          } else {
+            const url = buildPdfUrl(d.path);
+            if (!/^https?:\/\//i.test(url)) {
+              throw new Error("this PDF isn't uploaded to the tracker — use “Use a file from this computer…”");
+            }
+            set("Downloading… 0%");
+            bytes = await msDownload(url, (fr) => set(`Downloading… ${Math.round(fr * 100)}%`));
+          }
+          const sizeBytes = bytes.length;
+          set("Opening the PDF…");
+          const got = await msExtractPages(bytes, (n, total) => set(`Reading page ${n} of ${total}…`));
+          const pic = got.filter(p => p.pic).length;
+          const di = metas.length;
+          metas.push({
+            key: d.key, title: d.title, pages: got.length, picturePages: pic, bytes: sizeBytes,
+            source: file ? "" : d.path, file: file ? file.name : "",
+          });
+          for (const p of got) pages.push({ d: di, p: p.p, t: p.t, h: p.h, pic: p.pic });
+          set(`✓ ${got.length} pages read${pic ? ` · ${pic} with little or no text` : ""}`);
+        } catch (e) {
+          console.error("index", d.title, e);
+          failed.push(d.title);
+          set(`<span style="color:#C62828;">✗ ${esc(e.message || String(e))}</span>`);
+        }
+      }
+      if (!metas.length) {
+        this._msSetMsg(`<span style="color:#C62828;">Nothing could be read, so the index wasn't changed.</span>`);
+        return;
+      }
+      if (failed.length && !confirm(`${failed.length} document(s) couldn't be read:\n\n• ${failed.join("\n• ")}\n\nSave the index with the other ${metas.length} anyway?`)) {
+        this._msSetMsg("Cancelled — the index wasn't changed.");
+        return;
+      }
+      this._msSetMsg("Saving the index…");
+      const r = await msSaveIndex(metas, pages, (i, n) => this._msSetMsg(`Saving the index… part ${i} of ${n}`));
+      ManualSearch.invalidate();
+      this._msAdminManifest = undefined;
+      this._msSetMsg(`<span style="color:#2E7D32;">✓ Saved.</span> ${r.totalPages.toLocaleString()} pages from ${metas.length} document${metas.length === 1 ? "" : "s"} are now searchable on the Search tab` +
+        (r.picturePages ? ` (${r.picturePages.toLocaleString()} pages have little or no text — drawings or scans — so they won't show up much).` : "."));
+    } catch (e) {
+      console.error("save index", e);
+      if (e && e.code === "permission-denied") {
+        this._msSetMsg(`<span style="color:#C62828;">Firestore's rules didn't allow saving the index.</span>
+          In the Firebase console → Firestore Database → Rules, let admins write the <code>settings</code> documents and signed-in staff read them, e.g.:
+          <pre>match /settings/{docId} {
+  allow read: if isStaff();
+  allow write: if isAdmin();
+}</pre>(Use the same helper names your rules already have.) Publish, then press Build again.`);
+      } else {
+        this._msSetMsg(`<span style="color:#C62828;">Saving failed:</span> ${esc(e.message || String(e))}`);
+      }
+    } finally {
+      st.busy = false;
+      const msg = st.msg;
+      this.renderManualSearchAdmin();
+      this._msSetMsg(msg);
+    }
+  },
+
 
   _toggleResultPreview(btn) {
     const card = btn.closest(".search-result");
@@ -5682,6 +6698,7 @@ const App = {
     this.renderReferenceLibrary();
     this.renderReferenceDocsEditor();
     this.renderPartsCatalogEditor();
+    this.renderManualSearchAdmin();
   },
 
   /* ===== Technicians ===== */
