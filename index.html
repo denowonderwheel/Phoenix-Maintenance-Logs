@@ -812,6 +812,7 @@
   .ath-input .ath-mic { width: 56px; height: 56px; font-size: 24px; background: var(--gold); color: #1c1c1c; }
   .ath-input .ath-mic[hidden] { display: none; }
   .ath[data-state="listening"] .ath-mic { background: var(--red); color: #fff; animation: ath-pulse 1s ease-in-out infinite; }
+  .ath.ath-tapme:not([data-state="listening"]) .ath-mic { box-shadow: 0 0 0 4px var(--gold, #f5a800); animation: ath-pulse 1.2s ease-in-out infinite; }
   .ath-input .ath-stop { display: none; background: #fde7e7; color: var(--red); }
   .ath.busy .ath-stop, .ath[data-state="speaking"] .ath-stop { display: inline-block; }
   .ath.busy .ath-send { display: none; }
@@ -4092,10 +4093,18 @@ const Athena = {
       if (id !== this._sayId) return;
     }
     const a = this._audio;
-    a.onended = () => { if (id !== this._sayId) return; this._speaking = false; this._setState(""); if (!sample) this._afterSpeech(); };
+    a.onended = () => { if (id !== this._sayId) return; clearTimeout(this._endGuard); this._speaking = false; this._setState(""); if (!sample) this._afterSpeech(); };
     a.onerror = () => { if (id === this._sayId) fallback(); };
     a.src = url;
-    try { await a.play(); }
+    // Some phones don't always say when a clip has finished: go by its length as well.
+    const guard = () => {
+      const d = a.duration;
+      if (!isFinite(d) || d <= 0 || id !== this._sayId) return;
+      clearTimeout(this._endGuard);
+      this._endGuard = setTimeout(() => { if (id === this._sayId && this._speaking && a.onended) a.onended(); }, Math.max(0, d - (a.currentTime || 0)) * 1000 + 1500);
+    };
+    a.onloadedmetadata = a.ondurationchange = guard;
+    try { await a.play(); guard(); }
     catch (_) { if (id === this._sayId && a.src === url && a.paused) fallback(); }
   },
   _speakDevice(text, sample = false) {
@@ -4119,14 +4128,26 @@ const Athena = {
   stopSpeaking() {
     this._sayId = (this._sayId || 0) + 1;
     if (this._sayAbort) { try { this._sayAbort.abort(); } catch (_) {} this._sayAbort = null; }
-    if (this._audio) { this._audio.onended = this._audio.onerror = null; try { this._audio.pause(); } catch (_) {} }
+    clearTimeout(this._endGuard);
+    if (this._audio) { this._audio.onended = this._audio.onerror = this._audio.onloadedmetadata = this._audio.ondurationchange = null; try { this._audio.pause(); } catch (_) {} }
     if (window.speechSynthesis) speechSynthesis.cancel();
     this._speaking = false;
     if (!this._listening && !this.busy) this._setState("");
   },
   _afterSpeech() {
     if (document.getElementById("ath-hands")?.checked && !document.getElementById("athena")?.hidden && !this.busy) {
-      setTimeout(() => this.listen(), 350);
+      setTimeout(() => this.listen(false, true), 350);
+    }
+  },
+  /** Hands-free couldn't start listening by itself (some phones only allow it after a tap): say so and make the mic obvious. */
+  _handsBlocked(why) {
+    const el = document.getElementById("athena");
+    if (el) el.classList.add("ath-tapme");
+    const st = document.getElementById("ath-status");
+    if (st) st.textContent = "Tap 🎤 to answer";
+    if (!this._handsNoted) {
+      this._handsNoted = true;
+      this._note("This phone won't let Athena start listening on her own (" + why + "), so tap 🎤 each time you want to answer. Hands-free still keeps her talking.");
     }
   },
 
@@ -4137,10 +4158,13 @@ const Athena = {
     this.listen();
   },
 
-  listen(retry = false) {
+  listen(retry = false, auto = false) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR || this._listening || this.busy) return;
+    document.getElementById("athena")?.classList.remove("ath-tapme");
+    this._releaseAudio();
     let again = false;   // the phone refused the microphone just after sound: try once more
+    let heard = false, failed = "", startedAt = 0;
     const rec = new SR();
     rec.lang = "en-US";
     rec.interimResults = true;
@@ -4166,11 +4190,15 @@ const Athena = {
         if (r.isFinal) fin = join(fin, r[0].transcript); else interim = join(interim, r[0].transcript);
       }
       finalText = fin;
+      heard = true;
       box.value = join(fin, interim);
       quiet(this.PAUSE_MS);
     };
     rec.onerror = (ev) => {
-      if (ev.error === "service-not-allowed" && navigator.standalone) {
+      failed = ev.error || "error";
+      if (auto && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) {
+        failed = "blocked:" + ev.error;   // a tap worked before: the phone just won't start without one
+      } else if (ev.error === "service-not-allowed" && navigator.standalone) {
         this._note("The iPhone doesn't let the Home Screen app listen. Open the tracker in Safari to talk to Athena, or use your keyboard's 🎤.");
       } else if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
         this._note("The microphone or speech recognition is blocked for this site (" + ev.error + "). On an iPhone, check Settings → Apps → Safari → Microphone, and Settings → Screen Time → Content & Privacy → Siri & Dictation. Or type your question (your keyboard's 🎤 works too).");
@@ -4186,7 +4214,11 @@ const Athena = {
       this._rec = null;
       this._setState(this.busy ? "busy" : "");
       const said = (finalText || box.value || "").trim();
-      if (!said && again) { setTimeout(() => this.listen(true), 400); return; }
+      if (!said && again) { setTimeout(() => this.listen(true, auto), 800); return; }
+      if (auto && !said && !heard && (failed.startsWith("blocked:") || Date.now() - startedAt < 1500 || (!failed || failed === "no-speech"))) {
+        this._handsBlocked(failed.startsWith("blocked:") ? failed.slice(8) : Date.now() - startedAt < 1500 ? "it stopped at once" : "it didn't hear anything");
+        return;
+      }
       if (!said) return;
       if (/^(stop|cancel|that'?s all|that'?s it|thank you|thanks)(,? athena)?[.!]?$/i.test(said)) {
         box.value = "";
@@ -4199,14 +4231,22 @@ const Athena = {
       this.ask(said);
     };
     try {
+      startedAt = Date.now();
       rec.start();
       this._rec = rec;
       this._listening = true;
       this._setState("listening");
     } catch (e) {
       console.warn("speech start", e);
-      if (!retry) setTimeout(() => this.listen(true), 400);
+      if (!retry) setTimeout(() => this.listen(true, auto), 800);
+      else if (auto) this._handsBlocked((e && e.name) || "couldn't start");
     }
+  },
+  /** Empty the voice player (it stays allowed to play: the phone remembers the tap that unlocked it). */
+  _releaseAudio() {
+    const a = this._audio;
+    if (!a || !a.src || a.src.startsWith("data:")) return;
+    try { a.pause(); a.removeAttribute("src"); a.load(); } catch (_) {}
   },
   PAUSE_MS: 2500,       // how long a pause ends the question
   NO_SPEECH_MS: 8000,   // how long to wait for the first word
