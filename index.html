@@ -1916,7 +1916,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
-          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. When the answer is a value or step from a page (a torque, a gap, a part number), she opens that page with the words she used highlighted in yellow; on a phone it opens zoomed in on them, with her answer along the bottom. Ask “show me where you got that” to see it again, or tap <b>📍 Show on the page</b> under any answer. Untick <b>📖 Open pages</b> if you'd rather open them yourself. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds: <b>✨ Athena (natural voice)</b>, when an admin has set it up, sounds like a real person on every phone (short answers only; longer ones, and everything once the month's natural-voice allowance is used up, are read in the phone's own voice). For the phone's own voice, pick one from the list; for a much more natural one, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She waits for a pause of about 2½ seconds before she looks it up; tap the 🎤 again to send it sooner. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. When the answer is a value or step from a page (a torque, a gap, a part number), she opens that page with the words she used highlighted in yellow; on a phone it opens zoomed in on them, with her answer along the bottom. Ask “show me where you got that” to see it again, or tap <b>📍 Show on the page</b> under any answer. Untick <b>📖 Open pages</b> if you'd rather open them yourself. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds: <b>✨ Athena (natural voice)</b>, when an admin has set it up, sounds like a real person on every phone (short answers only; longer ones, and everything once the month's natural-voice allowance is used up, are read in the phone's own voice). For the phone's own voice, pick one from the list; for a much more natural one, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -3866,6 +3866,7 @@ const Athena = {
     el.hidden = false;
     document.body.classList.add("ath-on");
     this._init();
+    this._unlockSpeech();
     if (!this.messages.length && !document.querySelector("#ath-log .ath-msg")) this._welcome();
     this._loadSpend();
     setTimeout(() => document.getElementById("ath-text")?.focus({ preventScroll: true }), 50);
@@ -3967,8 +3968,8 @@ const Athena = {
   /* ---------- talking ---------- */
   /* Phones only let a page make sound after a tap, so the first tap plays a moment of silence
      on the audio player the natural voice uses, and says nothing in the device voice. */
-  _unlockSpeech() {
-    if (!this._audio && typeof Audio !== "undefined") {
+  _unlockSpeech(withAudio = true) {
+    if (withAudio && !this._audio && typeof Audio !== "undefined") {
       try {
         this._audio = new Audio();
         this._audio.preload = "auto";
@@ -4125,7 +4126,7 @@ const Athena = {
   },
 
   micTap() {
-    this._unlockSpeech();
+    this._unlockSpeech(false);
     if (this._listening) { this.stopListening(); return; }
     this.stopSpeaking();
     this.listen();
@@ -4137,27 +4138,42 @@ const Athena = {
     const rec = new SR();
     rec.lang = "en-US";
     rec.interimResults = true;
-    rec.continuous = false;
+    rec.continuous = true;   // keeps listening through a pause; we stop it after a quiet spell
     rec.maxAlternatives = 1;
     const box = document.getElementById("ath-text");
-    let finalText = "";
+    let finalText = "", timer = null;
+    const quiet = (ms) => { clearTimeout(timer); timer = setTimeout(() => { try { rec.stop(); } catch (_) {} }, ms); };
+    quiet(this.NO_SPEECH_MS);
+    // iPhones sometimes repeat earlier words in a later result: keep the longer version, don't add it twice.
+    const join = (acc, t) => {
+      t = t.trim();
+      if (!t) return acc;
+      const a = acc.toLowerCase(), b = t.toLowerCase();
+      if (!acc || b.startsWith(a)) return t;
+      if (a.endsWith(b)) return acc;
+      return acc + " " + t;
+    };
     rec.onresult = (ev) => {
-      let interim = "";
-      finalText = "";
+      let fin = "", interim = "";
       for (let i = 0; i < ev.results.length; i++) {
         const r = ev.results[i];
-        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+        if (r.isFinal) fin = join(fin, r[0].transcript); else interim = join(interim, r[0].transcript);
       }
-      box.value = (finalText + interim).trim();
+      finalText = fin;
+      box.value = join(fin, interim);
+      quiet(this.PAUSE_MS);
     };
     rec.onerror = (ev) => {
-      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-        this._note("The microphone is blocked for this site. Allow it in your browser's settings, or type your question (your keyboard's 🎤 works too).");
+      if (ev.error === "service-not-allowed" && navigator.standalone) {
+        this._note("The iPhone doesn't let the Home Screen app listen. Open the tracker in Safari to talk to Athena, or use your keyboard's 🎤.");
+      } else if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+        this._note("The microphone or speech recognition is blocked for this site (" + ev.error + "). On an iPhone, check Settings → Apps → Safari → Microphone, and Settings → Screen Time → Content & Privacy → Siri & Dictation. Or type your question (your keyboard's 🎤 works too).");
       } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
         this._note("Couldn't hear that (" + ev.error + "). Tap the mic and try again.");
       }
     };
     rec.onend = () => {
+      clearTimeout(timer);
       this._listening = false;
       this._rec = null;
       this._setState(this.busy ? "busy" : "");
@@ -4182,6 +4198,8 @@ const Athena = {
       console.warn("speech start", e);
     }
   },
+  PAUSE_MS: 2500,       // how long a pause ends the question
+  NO_SPEECH_MS: 8000,   // how long to wait for the first word
   stopListening() {
     if (this._rec) { try { this._rec.stop(); } catch (_) {} }
   },
