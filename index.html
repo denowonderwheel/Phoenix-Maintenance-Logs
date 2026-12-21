@@ -4045,6 +4045,7 @@ const Athena = {
   speak(text, sample = false) {
     if ((!sample && !document.getElementById("ath-speak")?.checked) || !text) { if (!sample) this._afterSpeech(); return; }
     this.stopSpeaking();
+    this._voiceFetch = null;
     const clean = String(text).replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
     if (!clean) { if (!sample) this._afterSpeech(); return; }
     if (this._useNatural(clean)) this._speakNatural(clean, sample);
@@ -4064,6 +4065,8 @@ const Athena = {
     const fallback = () => { if (id === this._sayId) this._speakDevice(text, sample); };
     let url = this._clipFor(text)?.url;
     if (!url) {
+      let done;
+      this._voiceFetch = new Promise(r => { done = r; });
       const ac = this._sayAbort = new AbortController();
       const timer = setTimeout(() => ac.abort(), 15000);
       try {
@@ -4074,6 +4077,7 @@ const Athena = {
         this._keepClip(text, url);
       } catch (e) {
         clearTimeout(timer);
+        done();
         if (id !== this._sayId) return;   // stopped meanwhile
         if (e && e.code === "novoice") { this._natural = null; this._fillVoices(); }
         else if (e && (e.code === "voicecap" || e.code === "voicelimit")) {
@@ -4084,6 +4088,7 @@ const Athena = {
         return;
       }
       clearTimeout(timer);
+      done();
       if (id !== this._sayId) return;
     }
     const a = this._audio;
@@ -4132,9 +4137,10 @@ const Athena = {
     this.listen();
   },
 
-  listen() {
+  listen(retry = false) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR || this._listening || this.busy) return;
+    let again = false;   // the phone refused the microphone just after sound: try once more
     const rec = new SR();
     rec.lang = "en-US";
     rec.interimResults = true;
@@ -4168,6 +4174,8 @@ const Athena = {
         this._note("The iPhone doesn't let the Home Screen app listen. Open the tracker in Safari to talk to Athena, or use your keyboard's 🎤.");
       } else if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
         this._note("The microphone or speech recognition is blocked for this site (" + ev.error + "). On an iPhone, check Settings → Apps → Safari → Microphone, and Settings → Screen Time → Content & Privacy → Siri & Dictation. Or type your question (your keyboard's 🎤 works too).");
+      } else if (ev.error === "audio-capture" && !retry) {
+        again = true;
       } else if (ev.error !== "no-speech" && ev.error !== "aborted") {
         this._note("Couldn't hear that (" + ev.error + "). Tap the mic and try again.");
       }
@@ -4178,6 +4186,7 @@ const Athena = {
       this._rec = null;
       this._setState(this.busy ? "busy" : "");
       const said = (finalText || box.value || "").trim();
+      if (!said && again) { setTimeout(() => this.listen(true), 400); return; }
       if (!said) return;
       if (/^(stop|cancel|that'?s all|that'?s it|thank you|thanks)(,? athena)?[.!]?$/i.test(said)) {
         box.value = "";
@@ -4196,6 +4205,7 @@ const Athena = {
       this._setState("listening");
     } catch (e) {
       console.warn("speech start", e);
+      if (!retry) setTimeout(() => this.listen(true), 400);
     }
   },
   PAUSE_MS: 2500,       // how long a pause ends the question
@@ -4692,7 +4702,11 @@ const Athena = {
     if (canShow) body.querySelector(".ath-showpg").addEventListener("click", open);
     body.closest(".ath-msg").scrollIntoView({ block: "end", behavior: "smooth" });
     this.speak(a.spoken || a.answer);
-    if (canShow && (this._pagesOn() || this._askedToSee(this._lastQ))) open();
+    if (canShow && (this._pagesOn() || this._askedToSee(this._lastQ))) {
+      const seq = this._answerSeq = (this._answerSeq || 0) + 1;
+      const wait = this._voiceFetch ? Promise.race([this._voiceFetch, new Promise(r => setTimeout(r, 4000))]) : Promise.resolve();
+      wait.then(() => { if (seq === this._answerSeq && !this.busy) open(); });
+    }
   },
 
   /* ---------- the tools (run on this device) ---------- */
