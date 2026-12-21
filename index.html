@@ -4101,7 +4101,17 @@ const Athena = {
       const d = a.duration;
       if (!isFinite(d) || d <= 0 || id !== this._sayId) return;
       clearTimeout(this._endGuard);
-      this._endGuard = setTimeout(() => { if (id === this._sayId && this._speaking && a.onended) a.onended(); }, Math.max(0, d - (a.currentTime || 0)) * 1000 + 1500);
+      // Only treat it as finished if the player has really stopped: a phone can guess a clip's length short
+      // before it has read all of it, and cutting her off there is worse than waiting.
+      let last = -1;
+      const check = () => {
+        if (id !== this._sayId || !this._speaking) return;
+        const t = a.currentTime || 0;
+        if (a.ended || a.paused || t === last) { if (a.onended) a.onended(); return; }
+        last = t;
+        this._endGuard = setTimeout(check, 1500);
+      };
+      this._endGuard = setTimeout(check, Math.max(0, d - (a.currentTime || 0)) * 1000 + 1500);
     };
     a.onloadedmetadata = a.ondurationchange = guard;
     try { await a.play(); guard(); }
@@ -4215,7 +4225,7 @@ const Athena = {
       this._setState(this.busy ? "busy" : "");
       const said = (finalText || box.value || "").trim();
       if (!said && again) { setTimeout(() => this.listen(true, auto), 800); return; }
-      if (auto && !said && !heard && (failed.startsWith("blocked:") || Date.now() - startedAt < 1500 || (!failed || failed === "no-speech"))) {
+      if (auto && !said && !heard && !rec._byTap && (failed.startsWith("blocked:") || Date.now() - startedAt < 1500 || (!failed || failed === "no-speech"))) {
         this._handsBlocked(failed.startsWith("blocked:") ? failed.slice(8) : Date.now() - startedAt < 1500 ? "it stopped at once" : "it didn't hear anything");
         return;
       }
@@ -4251,7 +4261,7 @@ const Athena = {
   PAUSE_MS: 2500,       // how long a pause ends the question
   NO_SPEECH_MS: 8000,   // how long to wait for the first word
   stopListening() {
-    if (this._rec) { try { this._rec.stop(); } catch (_) {} }
+    if (this._rec) { this._rec._byTap = true; try { this._rec.stop(); } catch (_) {} }
   },
 
   _setState(s) {
