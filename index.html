@@ -759,7 +759,15 @@
   .dash-ath-txt { grid-column: 1; grid-row: 1; min-width: 0; }
   .dash-ath-x { grid-column: 2; grid-row: 1; background: none; border: 0; margin: -4px -6px 0 0; padding: 6px 8px; font: inherit; font-size: 15px; line-height: 1; color: inherit; opacity: 0.7; cursor: pointer; }
   .dash-ath .ath-meter { grid-column: 1 / -1; grid-row: 2; height: 8px; }
-  .dash-ath button.ghost { grid-column: 1 / -1; grid-row: 3; justify-self: start; padding: 6px 12px; font-size: 13px; }
+  .dash-ath-btns { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; gap: 8px; }
+  .dash-ath button.ghost { padding: 6px 12px; font-size: 13px; }
+  .ath-lim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .ath-lim button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--navy); background: #fff; color: var(--navy); cursor: pointer; }
+  .ath-lim button:disabled { opacity: 0.5; }
+  .ath-hit { border-top: 1px solid #e3e6ea; padding: 9px 0; font-size: 13px; }
+  .ath-hit a { font-weight: 700; color: var(--navy); }
+  .ath-hit .sn { white-space: pre-line; color: #333; margin-top: 3px; overflow-wrap: anywhere; }
+  .ath-hit mark { background: #FFEB3B; padding: 0 2px; border-radius: 2px; }
   .dash-ath-x:hover { opacity: 1; }
   .ath-log { flex: 1; overflow-y: auto; padding: 12px; background: #f6f7f9; -webkit-overflow-scrolling: touch; }
   .ath-msg { max-width: 92%; margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; line-height: 1.45; word-wrap: break-word; }
@@ -969,6 +977,7 @@
   <!-- DASHBOARD -->
   <section id="tab-dash" class="tab-panel active">
     <div id="dash-athena" class="dash-ath" role="status" hidden></div>
+    <div id="dash-athena-stops" role="status"></div>
     <div class="grid cols-3">
       <div class="tile accent-navy">
         <div class="label">Latest cycle count</div>
@@ -1917,7 +1926,7 @@
           <li><b>History</b> — every grease entry and inspection; "View" opens an inspection back in the form.</li>
           <li><b>Search</b> — find entries by text, row, or date range.</li>
           <li><b>Search the manuals</b> — the Search tab also searches every page of the manual and the reference PDFs (parts books, drawings with text). Type a few words (<code>brake bolt torque</code>), a part number, a bolt size (<code>M16x50</code>) or a section (<code>4.10.3</code>). Each result shows the matching lines; <b>Read whole page</b> shows the page's text right there (handy on a phone), <b>Open page</b> opens the PDF at that page. Pages that are only a drawing or a scan have no text, so open the PDF for those. Always check the actual page before acting on it.</li>
-          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She waits for a pause of about 2½ seconds before she looks it up; tap the 🎤 again to send it sooner. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. When the answer is a value or step from a page (a torque, a gap, a part number), she opens that page with the words she used highlighted in yellow; on a phone it opens zoomed in on them, with her answer along the bottom. Ask “show me where you got that” to see it again, or tap <b>📍 Show on the page</b> under any answer. Untick <b>📖 Open pages</b> if you'd rather open them yourself. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop). <b>Voice</b> picks how she sounds: <b>✨ Athena (natural voice)</b>, when an admin has set it up, sounds like a real person on every phone (short answers only; longer ones, and everything once the month's natural-voice allowance is used up, are read in the phone's own voice). For the phone's own voice, pick one from the list; for a much more natural one, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. She stops taking new questions once the month's spending reaches the limit (for everyone together, set in Railway) and starts again next month. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
+          <li><b>Athena</b> — the maintenance assistant (🎙 <b>Athena</b> button; on a phone it's the round button at the bottom right). Tap the 🎤 and ask out loud, or type. She waits for a pause of about 2½ seconds before she looks it up; tap the 🎤 again to send it sooner. She looks things up in the manuals and parts books (using the search index), your log book, and the web when the manuals don't cover it, then answers on screen and out loud with links to the pages she used. When the answer is a value or step from a page (a torque, a gap, a part number), she opens that page with the words she used highlighted in yellow; on a phone it opens zoomed in on them, with her answer along the bottom. Ask “show me where you got that” to see it again, or tap <b>📍 Show on the page</b> under any answer. Untick <b>📖 Open pages</b> if you'd rather open them yourself. <b>Hands-free</b> makes her listen again after each answer (say “thanks” to stop); after 10 questions in a row without a tap she stops and waits for you to tap 🎤, in case she's hearing a radio. <b>Voice</b> picks how she sounds: <b>✨ Athena (natural voice)</b>, when an admin has set it up, sounds like a real person on every phone (short answers only; longer ones, and everything once the month's natural-voice allowance is used up, are read in the phone's own voice). For the phone's own voice, pick one from the list; for a much more natural one, download a <b>Premium</b> voice (e.g. Ava or Zoe) in Settings → Accessibility → Spoken Content → Voices (on a Mac: the ⓘ next to System voice). Supervisors and admins see how much of the month's spending limit she has used at the top of her panel, as a percentage or in dollars (an admin picks which under Reference → Athena; tap it for who asked what, and when). From 80% of the limit they also get a warning at the top of the Dashboard. Once the month's spending reaches the limit (for everyone together, set in Railway), a question gets the matching manual pages instead of an answer until next month, or until an admin taps <b>Add more</b> on the Dashboard or her spending card. As a safety stop, she also pauses for the rest of the day for anyone who uses a lot in one day (a phone left listening, for example); supervisors and admins see it on the Dashboard, and an admin can tap <b>Let them continue</b>. She can be wrong: open the page and check it before you act, and follow the manual and lockout/tagout.</li>
           <li><b>Exports</b> — CSV and printable, inspector-ready PDF (signatures included).</li>
         </ul>
 
@@ -3502,7 +3511,7 @@ const AthServer = {
     const now = Date.now();
     if (!this._on || document.hidden || now - this._usedAt > this.IDLE_MS) return;
     if (now - this._okAt < this.PING_MS || now - this._triedAt < 60000) return;
-    this._wake();
+    this._wake().then(up => { if (up) Athena._loadSpend(); }).catch(() => {});   // so an open app sees new alerts
   },
   start() {
     if (!RwManuals.base()) return;
@@ -3961,6 +3970,9 @@ const Athena = {
   _spendAt: 0,
   _spendWarned: false,
   _qCost: 0,           // what the question being answered has cost so far
+  HANDS_MAX: 10,       // hands-free: questions in a row without anyone touching the phone before she stops listening
+  _untouched: 0,
+  _handsPaused: false,
 
   /* ---------- panel ---------- */
   open() {
@@ -4003,6 +4015,7 @@ const Athena = {
     const pages = document.getElementById("ath-pages");
     pages.checked = localStorage.getItem("athena.pages") !== "0";
     pages.addEventListener("change", () => { localStorage.setItem("athena.pages", pages.checked ? "1" : "0"); });
+    for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, () => { this._untouched = 0; }, { capture: true, passive: true });
     const text = document.getElementById("ath-text");
     text.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); this.send(); }
@@ -4249,8 +4262,18 @@ const Athena = {
   },
   _afterSpeech() {
     if (document.getElementById("ath-hands")?.checked && !document.getElementById("athena")?.hidden && !this.busy) {
+      if (this._untouched >= this.HANDS_MAX) { this._pauseHands(); return; }
       setTimeout(() => this.listen(false, true), 350);
     }
+  },
+  /** Hands-free has gone on a while with nobody touching the phone. It may be hearing a radio or people talking,
+      and every question costs money, so she waits for a tap. */
+  _pauseHands() {
+    this._handsPaused = true;
+    document.getElementById("athena")?.classList.add("ath-tapme");
+    this._note(`That's ${this.HANDS_MAX} questions in a row without a tap, so Athena has stopped listening in case she's hearing something else. Tap 🎤 to keep going.`);
+    this.speak("Tap the microphone to keep going.", true);
+    this._setState(this._state);
   },
   /** Hands-free couldn't start listening by itself (some phones only allow it after a tap): say so and make the mic obvious. */
   _handsBlocked(why) {
@@ -4266,6 +4289,7 @@ const Athena = {
 
   micTap() {
     this._unlockSpeech(false);
+    this._untouched = 0;
     if (this._listening) { this.stopListening(); return; }
     this.stopSpeaking();
     this.listen();
@@ -4275,6 +4299,7 @@ const Athena = {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR || this._listening || this.busy) return;
     document.getElementById("athena")?.classList.remove("ath-tapme");
+    this._handsPaused = false;
     this._releaseAudio();
     let again = false;   // the phone refused the microphone just after sound: try once more
     let heard = false, failed = "", startedAt = 0;
@@ -4375,7 +4400,7 @@ const Athena = {
     const mic = document.getElementById("ath-mic");
     if (mic) mic.setAttribute("aria-label", this._listening ? "Stop listening" : "Talk to Athena");
     const st = document.getElementById("ath-status");
-    if (st) st.textContent = s === "listening" ? "Listening…" : s === "speaking" ? "Speaking — tap 🎤 to interrupt" : AthServer.waking ? "Waking Athena up…" : (this.busy ? "Working…" : "");
+    if (st) st.textContent = s === "listening" ? "Listening…" : s === "speaking" ? "Speaking — tap 🎤 to interrupt" : AthServer.waking ? "Waking Athena up…" : (this.busy ? "Working…" : this._handsPaused ? "Tap 🎤 to keep going" : "");
   },
 
   send() {
@@ -4454,6 +4479,7 @@ const Athena = {
   },
   _renderSpend() {
     this._renderDash();
+    this._renderStops();
     const el = document.getElementById("ath-spend");
     if (!el) return;
     const s = this._spend;
@@ -4474,8 +4500,7 @@ const Athena = {
     if (lvl && !this._spendWarned && !document.getElementById("athena")?.hidden) {
       this._spendWarned = true;
       this._note(lvl === "over"
-        ? (P ? `Athena has reached this month's limit, so she won't take new questions until ${s.resets}.`
-             : `Athena has reached this month's ${this._money(s.cap)} limit, so she won't take new questions until ${s.resets}.`)
+        ? `Athena has reached this month's ${P ? "" : this._money(s.cap) + " "}limit, so until ${s.resets} questions get the matching manual pages instead of an answer.${this._canAdd(s) ? " To add more, tap the bar at the top." : ""}`
         : (P ? `Heads up: Athena has used ${this._share(s.usd, s.cap)} of this month's limit.`
              : `Heads up: Athena has used about ${this._money(s.usd)} of this month's ${this._money(s.cap)} limit.`));
     }
@@ -4485,21 +4510,93 @@ const Athena = {
     const el = document.getElementById("dash-athena");
     if (!el) return;
     const s = this._spend, lvl = Auth.canEdit() ? this._spendLevel(s) : "";
-    const key = lvl ? `${s.start || ""}|${lvl}` : "";
+    const key = lvl ? `${s.start || ""}|${lvl}${s.extra ? "|" + s.cap : ""}` : "";
     let gone = "";
     try { gone = localStorage.getItem("athena.dashHidden") || ""; } catch (_) {}
     if (!lvl || gone === key) { el.hidden = true; el.innerHTML = ""; return; }
     const P = this._pctMode(s), pct = Math.min(100, s.usd / s.cap * 100);
     const limit = P ? "this month's limit" : `this month's ${this._money(s.cap)} limit`;
     const msg = lvl === "over"
-      ? `⛔ <b>Athena has reached ${limit}.</b> She takes no new questions until ${this._esc(s.resets)}.`
-      : `⚠ <b>Athena has used ${P ? this._share(s.usd, s.cap) : "about " + this._money(s.usd)} of ${limit}.</b> She stops taking new questions when it's used up. It resets on ${this._esc(s.resets)}.`;
+      ? `⛔ <b>Athena has reached ${limit}.</b> Until ${this._esc(s.resets)}, questions get the matching manual pages instead of an answer.`
+      : `⚠ <b>Athena has used ${P ? this._share(s.usd, s.cap) : "about " + this._money(s.usd)} of ${limit}.</b> When it's used up, questions get the matching manual pages instead of an answer. It resets on ${this._esc(s.resets)}.`;
     el.className = "dash-ath " + lvl;
     el.hidden = false;
     el.innerHTML = `<div class="dash-ath-txt">${msg}</div>`
-      + `<button type="button" class="ghost" onclick="Athena.open(); Athena.showSpend()">Details</button>`
+      + `<div class="dash-ath-btns">${this._canAdd(s) ? `<button type="button" class="ghost" onclick="Athena.addMore(this)">Add ${this._money(s.addMore)} more</button>` : ""}<button type="button" class="ghost" onclick="Athena.open(); Athena.showSpend()">Details</button></div>`
       + `<button type="button" class="dash-ath-x" aria-label="Hide this warning" title="Hide until it changes" data-k="${this._esc(key)}" onclick="Athena._hideDash(this.dataset.k)">✕</button>`
       + `<div class="ath-meter ${lvl}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(1)}" aria-label="Share of this month's limit used"><i style="width:${pct.toFixed(1)}%"></i></div>`;
+  },
+  /** Dashboard: the safety stop paused someone (a phone left listening, say). An admin can let them continue. */
+  _hiddenStops() { try { return JSON.parse(localStorage.getItem("athena.stopsHidden") || "[]"); } catch (_) { return []; } },
+  _renderStops() {
+    const el = document.getElementById("dash-athena-stops");
+    if (!el) return;
+    const s = this._spend, gone = this._hiddenStops();
+    const list = Auth.canEdit() && s ? (s.stops || []).filter(x => !x.lifted && !gone.includes(x.id)).slice(0, 3) : [];
+    const limit = s && !this._pctMode(s) && s.personDay ? `the ${this._money(s.personDay)} a day safety limit` : "the day's safety limit";
+    el.innerHTML = list.map(x => {
+      const who = x.you ? "you" : this._esc(x.name);
+      const day = new Date(x.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+      const msg = x.paused
+        ? `⏸ <b>Athena is paused for ${who} today.</b> ${x.you ? "You" : "They"} reached ${limit}. A phone left listening can do that. Everyone else can still use her.`
+        : `⏸ <b>Athena was paused for ${who} on ${day}.</b> ${x.you ? "You" : "They"} reached ${limit}. A phone left listening can do that.`;
+      return `<div class="dash-ath over"><div class="dash-ath-txt">${msg}</div>`
+        + `<div class="dash-ath-btns">${this._canLift(x) ? this._liftButton(x, "ghost") : ""}<button type="button" class="ghost" onclick="Athena.open(); Athena.showSpend()">Details</button></div>`
+        + `<button type="button" class="dash-ath-x" aria-label="Hide this alert" title="Hide this alert" data-id="${this._esc(x.id)}" onclick="Athena._hideStop(this.dataset.id)">✕</button></div>`;
+    }).join("");
+  },
+  _hideStop(id) {
+    try { localStorage.setItem("athena.stopsHidden", JSON.stringify([...this._hiddenStops(), id].slice(-30))); } catch (_) {}
+    this._renderStops();
+  },
+  /* What an admin can do about a limit. Taps only (never by voice), and each asks first. */
+  _canAdd(s) { return !!(s && s.addMore && s.cap && s.start) && Auth.isAdmin(); },
+  _canLift(x) { return !!(x && x.paused) && Auth.isAdmin(); },
+  _liftButton(x, cls = "") {
+    return `<button type="button" class="${cls}" data-id="${this._esc(x.id)}" onclick="Athena.letContinue(this)">Let ${x.you ? "me" : "them"} continue</button>`;
+  },
+  /** Under a question she couldn't take: the button that would let her, for an admin. */
+  _limitButtons(question) {
+    const s = this._spend || {}, mine = (s.stops || []).find(x => x.you && x.paused);
+    const b = this._spendLevel(s) === "over" ? (this._canAdd(s) ? `<button type="button" onclick="Athena.addMore(this)">Add ${this._money(s.addMore)} more</button>` : "")
+      : this._canLift(mine) ? this._liftButton(mine) : "";
+    return b ? `<div class="ath-lim" data-q="${this._esc(question)}">${b}</div>` : "";
+  },
+  async addMore(btn) {
+    const s = this._spend;
+    if (!this._canAdd(s)) return;
+    if (!confirm(`Add ${this._money(s.addMore)} to Athena's limit for this month?\n\nThe limit goes from ${this._money(s.cap)} to ${this._money(s.cap + s.addMore)}, and back to ${this._money(s.baseCap)} on ${s.resets}. Your Claude account pays for what she uses.`)) return;
+    await this._changeLimit(btn, "more", { cap: s.cap, start: s.start }, (n) => `Added. This month's limit is now ${this._money(n.cap)}.`);
+  },
+  async letContinue(btn) {
+    const s = this._spend, x = ((s && s.stops) || []).find(v => v.id === btn.dataset.id);
+    if (!this._canLift(x)) return;
+    const amt = s.personDay ? this._money(s.personDay) : "the same amount";
+    if (!confirm(`Let ${x.you ? "yourself" : x.name} keep using Athena today?\n\nThat allows up to another ${amt} today. If nobody was using her, check the phone isn't still listening first.`)) return;
+    await this._changeLimit(btn, "continue", { id: x.id }, () => x.you ? "You can use Athena again." : `${x.name} can use Athena again.`);
+  },
+  async _changeLimit(btn, what, payload, said) {
+    const row = btn.closest(".ath-lim"), card = btn.closest(".ath-spcard");
+    btn.disabled = true;
+    try {
+      await AthServer.ready();
+      const r = await fetch(ATHENA_URL.replace(/\/$/, "") + "/usage/" + what, { method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + await auth.currentUser.getIdToken() }, body: JSON.stringify(payload) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { if (r.status === 409) await this._loadSpend(true); throw new Error(j.message || "That didn't work. Try again."); }
+      this._spend = j;
+      this._spendAt = Date.now();
+      this._spendWarned = false;
+      const msg = said(j);
+      if (row && row.dataset.q) row.innerHTML = `<span>✓ ${this._esc(msg)}</span><button type="button" data-ath-ask="${this._esc(row.dataset.q)}">Ask again</button>`;
+      else if (card) card.innerHTML = `<div class="ath-sp-state">✓ ${this._esc(msg)}</div>` + this._spendHtml(j);
+      else alert(msg);
+      this._renderSpend();
+    } catch (e) {
+      btn.disabled = false;
+      alert(e instanceof TypeError ? "Couldn't reach Athena. Check your connection and try again." : e.message);
+      if (card && this._spend && this._spend.start) card.innerHTML = this._spendHtml(this._spend);
+    }
   },
   /** Hidden until the level changes (warning → reached) or a new month starts. */
   _hideDash(key) {
@@ -4511,6 +4608,7 @@ const Athena = {
     card.scrollIntoView({ block: "end", behavior: "smooth" });
     const s = await this._loadSpend(true);
     const body = card.querySelector(".ath-body");
+    body.classList.add("ath-spcard");
     body.innerHTML = s && s.start ? this._spendHtml(s) : `<div class="ath-warn">Couldn't load the spending just now. Try again in a minute.</div>`;
     card.scrollIntoView({ block: "start", behavior: "smooth" });
   },
@@ -4529,9 +4627,12 @@ const Athena = {
     if (s.cap) h += P
       ? `<div class="ath-meter ${lvl}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(1)}" aria-label="Share of this month's limit used" title="${sh(s.usd)} of this month's limit"><i style="width:${pct.toFixed(1)}%${pct > 0 ? ";min-width:3px" : ""}"></i></div>`
       : `<div class="ath-meter ${lvl}" role="meter" aria-valuemin="0" aria-valuemax="${s.cap}" aria-valuenow="${(+s.usd).toFixed(2)}" aria-label="Spent this month, out of the limit" title="~${m(s.usd)} of ${m(s.cap)} (${Math.round(pct)}%)"><i style="width:${pct.toFixed(1)}%"></i></div>`;
-    h += `<div class="ath-sp-state">${lvl === "over" ? `⛔ <b>Limit reached.</b> Athena takes no new questions until ${esc(s.resets)}.`
+    h += `<div class="ath-sp-state">${lvl === "over" ? `⛔ <b>Limit reached.</b> Until ${esc(s.resets)}, questions get the matching manual pages instead of an answer.`
       : lvl === "warn" ? `⚠ <b>${P ? sh(s.usd) : Math.round(pct) + "%"} of the limit used.</b> It resets on ${esc(s.resets)}.`
       : s.cap && !P ? `${pct > 0 && pct < 1 ? "Under 1%" : Math.round(pct) + "%"} used · resets on ${esc(s.resets)}` : `Resets on ${esc(s.resets)}`}</div>`;
+    if (s.extra) h += `<div class="ath-fine">The limit was raised for this month only${P ? "" : `: ${m(s.baseCap)} plus ${m(s.extra)} added`}.</div>`;
+    if (this._canAdd(s)) h += `<div class="ath-lim"><button type="button" onclick="Athena.addMore(this)">Add ${m(s.addMore)} more</button><span class="ath-fine">for this month only</span></div>`;
+    for (const x of (s.stops || []).filter(v => v.paused)) h += `<div class="ath-sp-h">Paused today</div><div>${x.you ? "You" : esc(x.name)} reached the day's safety limit.</div>${this._canLift(x) ? `<div class="ath-lim">${this._liftButton(x)}</div>` : ""}`;
     h += `<div class="ath-fine">${day(s.start)} – ${day(before(s.end))} · ${plural(s.questions, "question")}${s.questions ? ` · about ${P ? sh(s.usd / s.questions) : m(s.usd / s.questions)} each` : ""}${s.searches ? ` · ${s.searches} web search${s.searches === 1 ? "" : "es"}` : ""}</div>`;
     if (s.trackers > 1) h += `<div class="ath-fine">This tracker: ${amt(s.tracker.usd)} (${plural(s.tracker.questions, "question")}). The limit covers the live tracker and the demo together.</div>`;
     const table = (head, rows) => `<table class="ath-sp-t"><thead><tr><th>${head}</th><th class="n">Questions</th><th class="n">${P ? "Of limit" : "Cost"}</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -4543,7 +4644,8 @@ const Athena = {
       h += `<div class="ath-sp-h">Recent days</div>` + table("Day", days.map(d => `<tr><td>${new Date(d.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}</td><td class="n">${d.questions}</td><td class="n">${amt(d.usd)}</td></tr>`).join(""));
     }
     if (s.previous) h += `<div class="ath-sp-h">Last month</div><div>${P ? sh(s.previous.usd) + " of the limit" : "~" + m(s.previous.usd)} · ${plural(s.previous.questions, "question")} <span class="ath-fine">(${day(s.previous.start)} – ${day(before(s.previous.end))})</span></div>`;
-    h += `<div class="ath-fine">${P ? "Shares of this month's spending limit, estimated" : "An estimate"} from the amount of text Claude reports for each answer${P ? "" : ", at current prices"}. The exact bill is in the Claude Console (Usage and Cost).${Auth.isAdmin() ? ` To change the limit: Railway → athena → Variables → ATHENA_MONTHLY_CAP_USD. To show ${P ? "dollars" : "percentages"} instead: Reference → Athena.` : ""}</div>`;
+    h += `<div class="ath-fine">${P ? "Shares of this month's spending limit, estimated" : "An estimate"} from the amount of text Claude reports for each answer${P ? "" : ", at current prices"}. The exact bill is in the Claude Console (Usage and Cost).${Auth.isAdmin() ? ` To change the limit for good: Railway → athena → Variables → ATHENA_MONTHLY_CAP_USD. To show ${P ? "dollars" : "percentages"} instead: Reference → Athena.` : ""}</div>`;
+    if (s.personDay) h += `<div class="ath-fine">Safety stop: if one person's questions reach ${P ? sh(s.personDay) + " of the limit" : m(s.personDay)} in a day, Athena pauses for that person until midnight, or until an admin lets them continue.</div>`;
     if (s.voice && (s.voice.on || s.voice.chars)) {
       const n = (x) => Number(x || 0).toLocaleString("en-US");
       const vp = s.voice.cap ? Math.min(100, s.voice.chars / s.voice.cap * 100) : 0;
@@ -4586,6 +4688,9 @@ const Athena = {
     this._views = 0;
     this._qCost = 0;
     this._lastQ = String(question || "");
+    this._untouched++;
+    this._handsPaused = false;
+    document.getElementById("athena").classList.remove("ath-tapme");
     // A page she opened for the last answer makes way, so the new answer can be seen.
     if (window.PageViewer && PageViewer.byAthena && !document.getElementById("pv").hidden) PageViewer.close();
     this._setState("busy");
@@ -4678,6 +4783,8 @@ const Athena = {
     } catch (e) {
       if (e && e.name === "AbortError") {
         body.innerHTML = `<div class="ath-fine">Stopped.</div>`;
+      } else if (e && (e.code === "cap" || e.code === "daycap")) {
+        await this._searchInstead(body, String(question || ""), e);
       } else {
         console.error("athena", e);
         body.innerHTML = `<div class="ath-warn">${this._esc(e.message || String(e))}</div>`;
@@ -4690,6 +4797,30 @@ const Athena = {
       document.getElementById("athena")?.classList.remove("busy");
       if (!this._speaking && !this._listening) this._setState("");
     }
+  },
+
+  /** At a spending limit: the free manual search on this phone answers instead, with the pages that match. */
+  async _searchInstead(body, question, e) {
+    const esc = (s) => this._esc(s);
+    let hits = "", n = 0;
+    try {
+      const eng = await this._engine();
+      const r = eng.search(question, { limit: 5 });
+      n = r.hits.length;
+      hits = r.hits.map(h => {
+        const pg = eng.pages[h.i], meta = ManualSearch.manifest.docs[pg.d], href = App._msDocUrl(meta, pg.p);
+        const name = `${esc(App._msDocTitle(meta))} · p. ${pg.p}`;
+        return `<div class="ath-hit">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">📘 ${name}</a>` : `<b>📘 ${name}</b>`}`
+          + `${pg.h ? `<div class="ath-fine">${esc(pg.h)}</div>` : ""}<div class="sn">${msHighlight(msSnippet(pg.t, r.terms, 260), r.terms)}</div></div>`;
+      }).join("") || `<div class="ath-fine">No manual pages match. Try a part name, a part number or fewer words.</div>`;
+    } catch (err) {
+      hits = `<div class="ath-fine">${esc(err.message || String(err))}</div>`;
+    }
+    body.innerHTML = `<div class="ath-warn">${esc(e.message)}</div>${this._limitButtons(question)}`
+      + (n ? `<div class="ath-sp-h">Manual pages that match your question</div>` : "") + hits
+      + `<div class="ath-fine">This is the free manual search, not an answer from Athena.</div>`;
+    body.closest(".ath-msg").scrollIntoView({ block: "start", behavior: "smooth" });
+    this.speak(n ? "I can't answer right now, but here are the manual pages that match." : "I can't answer right now, and no manual pages match that.");
   },
 
   /** Drop everything after the last turn that ended with an answer (or everything). */
@@ -4732,11 +4863,11 @@ const Athena = {
       let j = {};
       try { j = await res.json(); } catch (_) {}
       if (res.status === 401 && !retried) return this._step(onEvent, true);
-      if (j.code === "cap") {
-        this._loadSpend(true);
+      if (j.code === "cap" || j.code === "daycap") {
+        await this._loadSpend(true);
         if (j.message && (App.state && App.state.athenaSpendDisplay) !== "dollars") j.message = j.message.replace(/this month's \$[\d,.]+ spending limit/, "this month's spending limit");
       }
-      throw new Error(j.message || `Athena had a problem (HTTP ${res.status}).`);
+      throw Object.assign(new Error(j.message || `Athena had a problem (HTTP ${res.status}).`), { code: j.code });
     }
     const reader = res.body.getReader();
     const dec = new TextDecoder();

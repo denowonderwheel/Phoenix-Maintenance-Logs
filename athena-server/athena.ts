@@ -22,11 +22,13 @@
  *   ATHENA_EFFORT            default medium (low | medium | high | xhigh | max)
  *   FIREBASE_PROJECTS        default phoenix-maintenance-logs,vekoma-demo
  *   ALLOWED_ORIGINS          default https://denowonderwheel.github.io
- *   DAILY_REQUESTS_PER_USER  default 400 (one question is usually 3–10 requests)
- *   DAILY_REQUESTS_TOTAL     default 3000
- *   DAILY_PAGES_PER_USER     default 3000 page images
  *   ATHENA_MONTHLY_CAP_USD   default 100 — Athena stops taking new questions once this month's
- *                            estimated Claude spending (all trackers and users together) reaches it; 0 = no limit
+ *                            estimated Claude spending (all trackers and users together) reaches it; 0 = no limit.
+ *                            The tracker shows the matching manual pages instead.
+ *   ATHENA_ADD_MORE_USD      default 25 — what an admin's "Add more" adds to the limit, for that month only; 0 = no button
+ *   ATHENA_PERSON_DAY_USD    default 15 — safety stop: once one person's questions reach it in a day, Athena
+ *                            pauses for them until the next day or until an admin lets them continue; 0 = none
+ *   ATHENA_TIMEZONE          default America/New_York — when that day starts
  *   ATHENA_MONTH_START_DAY   default 1 — the day of the month (1–28, UTC) the spending month starts
  *   ATHENA_PROMPT_CACHE      default 1h — how long Claude keeps Athena's fixed instructions ready
  *                            between questions (1h | 5m); see "Keeping the instructions ready" below
@@ -39,7 +41,6 @@
  *   ATHENA_VOICE_MONTHLY_CHARS default 50000 — once this month's natural-voice characters reach it (all users
  *                            together, same month as the spending limit), the phone's own voice takes over; 0 = no limit
  *   ATHENA_VOICE_USD_PER_1K  default 0.05 — for the estimate on the spending card only
- *   DAILY_CLIPS_PER_USER     default 300 spoken replies
  *
  * Keeping the Railway bill low:
  *   ATHENA_MANUALS_KEEP_MIN  default 30 — minutes a manual stays open in memory after it was last used
@@ -65,8 +66,6 @@ const PROMPT_TTL = env("ATHENA_PROMPT_CACHE", "1h") === "5m" ? "5m" : "1h";
 let markSystem = true;   // switched off for good if the API ever refuses the marker
 const PROJECTS = env("FIREBASE_PROJECTS", "phoenix-maintenance-logs,vekoma-demo").split(",").map(s => s.trim()).filter(Boolean);
 const ORIGINS = env("ALLOWED_ORIGINS", "https://denowonderwheel.github.io").split(",").map(s => s.trim()).filter(Boolean);
-const PER_USER = Number(env("DAILY_REQUESTS_PER_USER", "400")) || 400;
-const TOTAL = Number(env("DAILY_REQUESTS_TOTAL", "3000")) || 3000;
 const STAFF_ROLES = new Set(["admin", "supervisor", "mechanic"]);
 const MAX_BODY = 30 * 1024 * 1024;
 // Overridable only for local tests.
@@ -249,21 +248,6 @@ async function whoIs(req: Request): Promise<Who> {
   return { uid, project, name: rec.name, role: rec.role };
 }
 
-/* ---------------- daily limits (reset at midnight UTC or on restart) ---------------- */
-
-let day = "", total = 0;
-const perUser = new Map<string, number>();
-function count(who: Who) {
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== day) { day = today; total = 0; perUser.clear(); }
-  const k = who.project + "/" + who.uid;
-  const n = perUser.get(k) || 0;
-  if (n >= PER_USER) throw new HttpError(429, "limit", "You've reached today's limit for Athena. It resets at midnight UTC.");
-  if (total >= TOTAL) throw new HttpError(429, "limit", "Athena has reached today's limit for the whole crew. It resets at midnight UTC.");
-  perUser.set(k, n + 1);
-  total++;
-}
-
 /* ---------------- spending: an estimate from the token counts Claude reports ----------------
    Kept per month for all trackers and users together, in the bucket at _athena/usage/<month start>.json.
    The Claude Console (Usage, Cost) has the exact figures. */
@@ -283,11 +267,15 @@ const PRICE_UNKNOWN: [number, number, number] = [5, 25, 0.5];   // a model not l
 const WEB_SEARCH_USD = 0.01;                                      // $10 per 1,000 searches
 const capRaw = Number(env("ATHENA_MONTHLY_CAP_USD", "100"));
 const CAP = Number.isFinite(capRaw) && capRaw >= 0 ? capRaw : 100;
-const CAP_GRACE = 2;   // a question already under way may finish, up to this much over the limit
+const CAP_GRACE = 2;   // a question already under way may finish, up to this much over a limit
+const numEnv = (k: string, d: number) => { const x = Number(env(k, String(d))); return Number.isFinite(x) && x >= 0 ? x : d; };
+const ADD_MORE = numEnv("ATHENA_ADD_MORE_USD", 25);
+const PERSON_DAY = numEnv("ATHENA_PERSON_DAY_USD", 15);
 const START_DAY = Math.min(28, Math.max(1, Math.floor(Number(env("ATHENA_MONTH_START_DAY", "1"))) || 1));
 
 type Cost = { usd: number; searches: number; tokens: { input: number; cacheWrite: number; cacheRead: number; output: number } };
 type Tally = { usd: number; questions: number };
+type Stop = { id: string; day: string; at: string; user: string; name: string; project: string; usd: number; lifted?: { at: string; by: string } };
 type Ledger = {
   period: string; start: string; end: string;
   usd: number; calls: number; questions: number; searches: number;
@@ -296,6 +284,10 @@ type Ledger = {
   projects: Record<string, Tally>;
   users: Record<string, Tally & { name: string; project: string }>;
   voice?: { chars: number; clips: number; usd: number };   // the natural voice, billed by ElevenLabs, not Claude
+  extra?: number;        // added to the monthly limit by an admin, for this month only
+  added?: { at: string; by: string; usd: number }[];
+  today?: { day: string; users: Record<string, { usd: number; extra: number }> };   // for the safety stop
+  stops?: Stop[];        // when the safety stop paused someone
   updatedAt: string;
 };
 
@@ -396,6 +388,22 @@ function saveLedger(l: Ledger) {
   })();
 }
 
+/** This month's limit, with what admins have added. */
+const capOf = (l: Ledger) => CAP > 0 ? CAP + num(l.extra) : 0;
+
+/** Today's date where the park is: the safety stop starts over at midnight there. */
+const TZ = (() => { const z = env("ATHENA_TIMEZONE", "America/New_York"); try { new Intl.DateTimeFormat("en-CA", { timeZone: z }); return z; } catch { return "America/New_York"; } })();
+const parkDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const personKey = (who: Who) => who.project + "/" + who.uid;
+
+/** What one person has used today, and what they may use. */
+function personDay(l: Ledger, key: string) {
+  const day = parkDay();
+  if (l.today?.day !== day) l.today = { day, users: {} };
+  return l.today.users[key] ||= { usd: 0, extra: 0 };
+}
+const personOver = (d: { usd: number; extra: number }, grace = 0) => PERSON_DAY > 0 && d.usd >= PERSON_DAY + d.extra + grace;
+
 async function recordSpend(who: Who, c: Cost, question: boolean): Promise<Ledger | null> {
   let l: Ledger;
   try { l = await getLedger(); } catch { console.error("spending: not recorded:", who.project + "/" + who.uid, c.usd); return null; }
@@ -410,6 +418,14 @@ async function recordSpend(who: Who, c: Cost, question: boolean): Promise<Ledger
   const u = l.users[who.project + "/" + who.uid] ||= { usd: 0, questions: 0, name: who.name, project: who.project };
   if (who.name) u.name = who.name;
   add(u);
+  const d = personDay(l, personKey(who)), was = personOver(d);
+  d.usd = round6(d.usd + c.usd);
+  if (!was && personOver(d)) {
+    const at = new Date().toISOString();
+    l.stops = [...(l.stops || []), { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), day: l.today!.day, at,
+      user: personKey(who), name: who.name, project: who.project, usd: d.usd }].slice(-50);
+    console.log(`safety stop: paused for ${personKey(who)} at $${d.usd.toFixed(2)} today`);
+  }
   l.updatedAt = new Date().toISOString();
   saveLedger(l);
   return l;
@@ -426,17 +442,34 @@ const canSeeSpend = (who: Who) => who.role === "admin" || who.role === "supervis
 const dollars = (x: number) => "$" + (Number.isInteger(x) ? String(x) : x.toFixed(2));
 const resetDay = (l: Ledger) => new Date(l.end).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 
+/** Refuse a new question at the monthly limit, or when this person has used today's safety limit. */
 function checkCap(who: Who, l: Ledger, question: boolean) {
-  if (CAP <= 0 || l.usd < CAP + (question ? 0 : CAP_GRACE)) return;
-  throw new HttpError(429, "cap", `Athena has reached this month's ${dollars(CAP)} spending limit. She'll be back on ${resetDay(l)}.` +
-    (who.role === "admin" ? " To raise the limit, change ATHENA_MONTHLY_CAP_USD in Railway (athena → Variables)." : ""));
+  const cap = capOf(l), grace = question ? 0 : CAP_GRACE;
+  if (cap > 0 && l.usd >= cap + grace) {
+    throw new HttpError(429, "cap", `Athena has reached this month's ${dollars(cap)} spending limit. She'll be back on ${resetDay(l)}.` +
+      (who.role === "admin" && ADD_MORE > 0 ? " You can add more for this month from her spending card." : ""));
+  }
+  if (personOver(personDay(l, personKey(who)), grace)) {
+    throw new HttpError(429, "daycap", "Athena is paused for you for the rest of today, because you've used today's safety limit. " +
+      (who.role === "admin" ? "You can let yourself continue from her spending card." : "An admin can let you continue."));
+  }
+}
+
+/** The safety stops of the last few days on this tracker, newest first. */
+function stopsView(l: Ledger, who: Who, prev: Ledger | null) {
+  const today = parkDay(), since = Date.now() - 3 * 86400000;
+  return [...(prev?.stops || []), ...(l.stops || [])].filter(s => s.project === who.project && Date.parse(s.at) > since).reverse()
+    .map(s => ({ id: s.id, day: s.day, at: s.at, name: s.name || "Someone", you: s.user === personKey(who), usd: s.usd,
+      today: s.day === today, lifted: s.lifted ? s.lifted.by || "an admin" : "", paused: s.day === today && !s.lifted && personOver(personDay(l, s.user)) }));
 }
 
 /** The month so far, for a supervisor or admin: totals for all trackers, people for theirs only. */
 function spendView(l: Ledger, who: Who, prev: Ledger | null) {
   const mine = l.projects[who.project] || { usd: 0, questions: 0 };
   return {
-    estimate: true, cap: CAP, capReached: CAP > 0 && l.usd >= CAP,
+    estimate: true, cap: capOf(l), capReached: CAP > 0 && l.usd >= capOf(l),
+    baseCap: CAP, extra: num(l.extra), addMore: CAP > 0 ? ADD_MORE : 0, personDay: PERSON_DAY,
+    stops: stopsView(l, who, prev),
     start: l.start, end: l.end, resets: resetDay(l),
     usd: l.usd, questions: l.questions, calls: l.calls, searches: l.searches,
     tracker: { usd: mine.usd, questions: mine.questions },
@@ -449,10 +482,43 @@ function spendView(l: Ledger, who: Who, prev: Ledger | null) {
   };
 }
 
+/** An admin adds to this month's limit (POST /usage/more), or lets a paused person continue today (POST /usage/continue).
+    Each says what it saw, so a double tap or two admins at once can't add twice. */
+async function changeLimit(req: Request, what: string): Promise<Response> {
+  checkOrigin(req);
+  const who = await whoIs(req);
+  if (who.role !== "admin") throw new HttpError(403, "admin", "Only admins can do that.");
+  let body: any;
+  try { body = await req.json(); } catch { throw new HttpError(400, "bad", "Bad request."); }
+  const l = await getLedger();
+  const at = new Date().toISOString();
+  if (what === "more") {
+    if (!(CAP > 0 && ADD_MORE > 0)) throw new HttpError(400, "off", "Adding to the limit is turned off.");
+    if (num(body?.cap) !== capOf(l) || body?.start !== l.start) throw new HttpError(409, "changed", "The limit has changed since you opened this. Check it and try again.");
+    l.extra = round6(num(l.extra) + ADD_MORE);
+    l.added = [...(l.added || []), { at, by: who.name, usd: ADD_MORE }];
+    console.log(`limit: ${personKey(who)} added ${dollars(ADD_MORE)}; this month's limit is now ${dollars(capOf(l))}`);
+  } else {
+    const s = (l.stops || []).find(s => s.id === String(body?.id || "") && s.project === who.project);
+    if (!s || s.lifted || s.day !== parkDay()) throw new HttpError(409, "changed", "That pause is already over.");
+    s.lifted = { at, by: who.name };
+    const d = personDay(l, s.user);
+    d.extra = d.usd;   // a full day's amount from here
+    console.log(`safety stop: ${personKey(who)} let ${s.user} continue today`);
+  }
+  l.updatedAt = at;
+  saveLedger(l);
+  return await spendingFor(req, who);
+}
+
 async function spending(req: Request): Promise<Response> {
   checkOrigin(req);
   const who = await whoIs(req);
   if (!canSeeSpend(who)) throw new HttpError(403, "supervisor", "Only supervisors and admins can see Athena's spending.");
+  return await spendingFor(req, who);
+}
+
+async function spendingFor(req: Request, who: Who): Promise<Response> {
   const p = periodAt();
   const l = await getLedger(p);
   let prev: Ledger | null = null;
@@ -467,15 +533,10 @@ async function spending(req: Request): Promise<Response> {
 const VOICE_ID = env("ATHENA_VOICE_ID");
 const VOICE_MODEL = env("ATHENA_VOICE_MODEL", "eleven_flash_v2_5");
 const VOICE_BASE = env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io").replace(/\/$/, "");   // overridable only for local tests
-const numEnv = (k: string, d: number) => { const x = Number(env(k, String(d))); return Number.isFinite(x) && x >= 0 ? x : d; };
 const VOICE_MAX = Math.max(1, Math.floor(numEnv("ATHENA_VOICE_MAX_CHARS", 400)));
 const VOICE_MONTH = Math.floor(numEnv("ATHENA_VOICE_MONTHLY_CHARS", 50000));
 const VOICE_USD_1K = numEnv("ATHENA_VOICE_USD_PER_1K", 0.05);
-const CLIPS_PER_USER = Math.max(1, Math.floor(numEnv("DAILY_CLIPS_PER_USER", 300)));
 const voiceOn = () => !!(env("ELEVENLABS_API_KEY") && VOICE_ID);
-
-let clipDay = "";
-const clipsByUser = new Map<string, number>();
 
 /** What gets read aloud: no links, one line. */
 const speakable = (t: string) => t.replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
@@ -494,10 +555,6 @@ async function speak(req: Request): Promise<Response> {
   if (VOICE_MONTH > 0 && num(v.chars) + text.length > VOICE_MONTH) {
     throw new HttpError(429, "voicecap", `The natural voice has used this month's ${VOICE_MONTH.toLocaleString("en-US")} characters. It's back on ${resetDay(l)}.`);
   }
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== clipDay) { clipDay = today; clipsByUser.clear(); }
-  const k = who.project + "/" + who.uid, n = clipsByUser.get(k) || 0;
-  if (n >= CLIPS_PER_USER) throw new HttpError(429, "voicelimit", "That's today's limit for the natural voice.");
 
   let r: Response;
   try {
@@ -518,7 +575,6 @@ async function speak(req: Request): Promise<Response> {
     if (why === "quota_exceeded") throw new HttpError(502, "voicecap", "The natural voice has used up this month's ElevenLabs credits.");
     throw new HttpError(502, "voicefail", "The natural voice isn't available right now.");
   }
-  clipsByUser.set(k, n + 1);
   v.chars = num(v.chars) + text.length;
   v.clips = num(v.clips) + 1;
   v.usd = round6(num(v.usd) + text.length / 1000 * VOICE_USD_1K);
@@ -589,7 +645,6 @@ async function ask(req: Request): Promise<Response> {
   }
   const question = isNewQuestion(messages);
   checkCap(who, await getLedger(), question);
-  count(who);
 
   const params: any = {
     model: MODEL,
@@ -644,7 +699,7 @@ async function ask(req: Request): Promise<Response> {
       const cost = costOf(message);
       recorded = true;
       const l = await recordSpend(who, cost, question);
-      send({ t: "done", message, ...(canSeeSpend(who) && l ? { spend: { cost: cost.usd, usd: l.usd, cap: CAP, questions: l.questions, resets: resetDay(l) } } : {}) });
+      send({ t: "done", message, ...(canSeeSpend(who) && l ? { spend: { cost: cost.usd, usd: l.usd, cap: capOf(l), questions: l.questions, resets: resetDay(l) } } : {}) });
       console.log(JSON.stringify({ at: new Date().toISOString(), user: who.project + "/" + who.uid, role: who.role,
         stop: message.stop_reason, model: message.model, usd: cost.usd, usage: message.usage }));
     } catch (e: any) {
@@ -686,7 +741,6 @@ async function ask(req: Request): Promise<Response> {
 
 const MB = 1024 * 1024;
 const MAX_PDF = 200 * MB;
-const PAGES_PER_USER = Number(env("DAILY_PAGES_PER_USER", "3000")) || 3000;
 const PATH_STYLE = env("S3_PATH_STYLE") === "1";
 // Railway buckets use virtual-hosted addresses (https://<bucket>.t3.storageapi.dev).
 // Bun's client expects the bucket already in the endpoint for that style.
@@ -1386,17 +1440,6 @@ async function findWords(req: Request, url: URL, who: Who, key: string, n: numbe
   return new Response(JSON.stringify(out), { headers: { ...cors(req), "content-type": "application/json", "cache-control": "private, max-age=2592000, immutable" } });
 }
 
-let pageDay = "";
-const pagesByUser = new Map<string, number>();
-function countPage(who: Who) {
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== pageDay) { pageDay = today; pagesByUser.clear(); }
-  const k = who.project + "/" + who.uid;
-  const n = pagesByUser.get(k) || 0;
-  if (n >= PAGES_PER_USER) throw new HttpError(429, "limit", "You've opened a lot of pages today — the limit resets at midnight UTC.");
-  pagesByUser.set(k, n + 1);
-}
-
 async function pageImage(req: Request, url: URL, who: Who, key: string, n: number) {
   const f = (await readManifest(who.project)).files[key];
   if (!f) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
@@ -1407,7 +1450,6 @@ async function pageImage(req: Request, url: URL, who: Who, key: string, n: numbe
   const ck = `${who.project}/${key}/${n}/${w}/${max}/${area}`;
   let jpeg = imageCache.get(ck);
   if (!jpeg) {
-    countPage(who);
     jpeg = await drawSlot(() => docCache.use(who.project, key, async pdf => {
       if (n < 1 || n > pdf.numPages) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${pdf.numPages} pages.`);
       return (await renderPage(pdf, n, { w: w || undefined, max: max || undefined, area })).jpeg;
@@ -1488,6 +1530,7 @@ Bun.serve({
       }
       if (req.method === "POST" && url.pathname === "/ask") return await ask(req);
       if (req.method === "GET" && url.pathname === "/usage") return await spending(req);
+      if (req.method === "POST" && (url.pathname === "/usage/more" || url.pathname === "/usage/continue")) return await changeLimit(req, url.pathname.slice(7));
       if (req.method === "POST" && url.pathname === "/speak") return await speak(req);
       if (url.pathname === "/manuals" || url.pathname.startsWith("/manuals/")) return await manuals(req, url);
       return json(req, 404, { code: "notfound", message: "Not found." });
@@ -1501,5 +1544,5 @@ Bun.serve({
 // A fingerprint of this file, to check that what runs on Railway is what's in the repo (sha1sum athena.ts).
 let CODE = "";
 try { CODE = new Bun.CryptoHasher("sha1").update(new Uint8Array(await Bun.file(import.meta.path).arrayBuffer())).digest("hex").slice(0, 12); } catch { /* not essential */ }
-console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · manuals kept ${KEEP_MIN} min · code ${CODE || "?"}`);
+console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · safety stop ${PERSON_DAY > 0 ? dollars(PERSON_DAY) + " a day per person" : "none"} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · manuals kept ${KEEP_MIN} min · code ${CODE || "?"}`);
 resumeIndexing();

@@ -50,12 +50,24 @@ Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
   `settings/athena` (`spendDisplay`: `percent` or `dollars`). The server always sends dollar
   amounts; the tracker does the conversion. With no limit set, it shows dollars.
 - Once the month's total reaches `ATHENA_MONTHLY_CAP_USD` (default 100; 0 = no limit), Athena
-  takes no new questions until the next month; a question already under way may finish (up to $2
+  takes no new questions until the next month: the tracker runs its own free manual search on the
+  question and shows the matching pages instead. A question already under way may finish (up to $2
   over). `ATHENA_MONTH_START_DAY` (1–28, default 1, UTC) moves the start of the month, e.g. to
   match the day the Claude plan's monthly API credits renew.
 - From 80% of the limit, supervisors and admins also get a warning at the top of the tracker's
   Dashboard (amber, then red once the limit is reached), without having to open Athena. They can
   hide it; it comes back when the level changes or a new month starts.
+- An admin can tap "Add more" (Dashboard or spending card) to raise the limit by
+  `ATHENA_ADD_MORE_USD` (default 25) for that month only (`POST /usage/more`).
+- Safety stop, for a phone left listening: once one person's questions reach
+  `ATHENA_PERSON_DAY_USD` (default 15; 0 = none) in a day, Athena pauses for that person, admins
+  included, until midnight (`ATHENA_TIMEZONE`, default America/New_York). They get the manual search
+  instead. Supervisors and admins see an alert on the Dashboard; an admin can tap "Let them
+  continue" for another day's amount (`POST /usage/continue`). It's kept with the month's tally in
+  the bucket, so it survives a restart or sleep. On the day the month starts over, so does the count.
+- Hands-free also stops listening after 10 questions in a row without a touch (`Athena.HANDS_MAX`).
+- There are no limits on the number of questions, page pictures or spoken replies a day; the old
+  `DAILY_…` variables do nothing any more.
 - It's an estimate: the Claude Console (Usage, Cost) has the exact figures. Update `PRICES` if
   the Claude prices change.
 
@@ -107,7 +119,7 @@ Railway charges for memory by the minute, whether or not anyone is using Athena.
 
 - **She sleeps.** The service has Railway's Serverless setting on, so it stops after about 10 quiet
   minutes and starts again on the next request (about 12 seconds). The spending tally and the
-  manuals are in the bucket, so nothing is lost; only the daily per-person counts start over.
+  manuals are in the bucket, so nothing is lost.
 - **The tracker wakes her** when it opens, and checks in (`GET /health`) every few minutes while
   someone is using it. Closed, in the background, or untouched for 30 minutes: no check-ins. See
   `AthServer` in `index.html`. If she's still starting, the app says "Waking Athena up…".
@@ -126,12 +138,12 @@ Railway charges for memory by the minute, whether or not anyone is using Athena.
    `S3_REGION=${{manuals.REGION}}`. The log says `manuals: bucket reachable` when it works.
 
 Optional variables: `ATHENA_MODEL` (default `claude-opus-5-5`), `ATHENA_EFFORT` (default `medium`),
-`DAILY_REQUESTS_PER_USER` (default 400), `DAILY_REQUESTS_TOTAL` (default 3000),
-`DAILY_PAGES_PER_USER` (default 3000 page pictures), `FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`,
+`FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`,
 `ATHENA_MONTHLY_CAP_USD` (default 100), `ATHENA_MONTH_START_DAY` (default 1),
+`ATHENA_ADD_MORE_USD` (default 25), `ATHENA_PERSON_DAY_USD` (default 15), `ATHENA_TIMEZONE`,
 `ATHENA_PROMPT_CACHE` (default `1h`), and the natural-voice ones above (`ELEVENLABS_API_KEY`,
 `ATHENA_VOICE_ID`, `ATHENA_VOICE_MODEL`, `ATHENA_VOICE_MAX_CHARS`, `ATHENA_VOICE_MONTHLY_CHARS`,
-`ATHENA_VOICE_USD_PER_1K`, `DAILY_CLIPS_PER_USER`), and `ATHENA_MANUALS_KEEP_MIN` (default 30).
+`ATHENA_VOICE_USD_PER_1K`), and `ATHENA_MANUALS_KEEP_MIN` (default 30).
 
 ## Changing it
 
