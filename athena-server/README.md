@@ -101,6 +101,19 @@ voice)** first and picks it unless someone chose a device voice.
   costs about twice as much. The startup log says `voice eleven_flash_v2_5, up to 400 characters`
   when it's on, `voice phone's own` when it's off.
 
+## Keeping the Railway bill low
+
+Railway charges for memory by the minute, whether or not anyone is using Athena.
+
+- **She sleeps.** The service has Railway's Serverless setting on, so it stops after about 10 quiet
+  minutes and starts again on the next request (about 12 seconds). The spending tally and the
+  manuals are in the bucket, so nothing is lost; only the daily per-person counts start over.
+- **The tracker wakes her** when it opens, and checks in (`GET /health`) every few minutes while
+  someone is using it. Closed, in the background, or untouched for 30 minutes: no check-ins. See
+  `AthServer` in `index.html`. If she's still starting, the app says "Waking Athena up…".
+- **Manuals are closed** once they've gone unused for `ATHENA_MANUALS_KEEP_MIN` minutes (default 30),
+  and at most two are open at a time. The log says `manuals: closed 1 unused PDF · memory … → … MB`.
+
 ## Setup
 
 1. Get a Claude API key: Claude Console (console.anthropic.com) → API keys. Add credit to the account.
@@ -118,7 +131,7 @@ Optional variables: `ATHENA_MODEL` (default `claude-opus-5-5`), `ATHENA_EFFORT` 
 `ATHENA_MONTHLY_CAP_USD` (default 100), `ATHENA_MONTH_START_DAY` (default 1),
 `ATHENA_PROMPT_CACHE` (default `1h`), and the natural-voice ones above (`ELEVENLABS_API_KEY`,
 `ATHENA_VOICE_ID`, `ATHENA_VOICE_MODEL`, `ATHENA_VOICE_MAX_CHARS`, `ATHENA_VOICE_MONTHLY_CHARS`,
-`ATHENA_VOICE_USD_PER_1K`, `DAILY_CLIPS_PER_USER`).
+`ATHENA_VOICE_USD_PER_1K`, `DAILY_CLIPS_PER_USER`), and `ATHENA_MANUALS_KEEP_MIN` (default 30).
 
 ## Changing it
 

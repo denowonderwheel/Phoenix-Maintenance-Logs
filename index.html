@@ -3279,13 +3279,16 @@ const RwManuals = {
     const user = auth.currentUser;
     if (!user) throw new Error("sign in again");
     if (!this.base()) throw new Error("this tracker isn't connected to the manuals server");
+    await AthServer.ready();
     const token = await user.getIdToken(retried);
     let res;
     try {
       res = await fetch(this.base() + path, { ...opts, headers: { ...(opts.headers || {}), authorization: "Bearer " + token } });
     } catch (e) {
+      if (e.name !== "AbortError") AthServer._okAt = 0;   // check it's awake before the next try
       throw Object.assign(new Error(navigator.onLine === false ? "you're offline" : "couldn't reach the manuals server"), { offline: true });
     }
+    if (res.status < 500) AthServer.ok();
     if (res.status === 401 && !retried) return this._fetch(path, opts, true);
     if (!res.ok) {
       let j = {};
@@ -3399,6 +3402,7 @@ const RwManuals = {
     const user = auth.currentUser;
     if (!user) throw new Error("Not signed in");
     if (!this.base()) throw new Error("this tracker isn't connected to the manuals server");
+    await AthServer.ready();
     const token = await user.getIdToken();
     const j = await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -3428,6 +3432,94 @@ const RwManuals = {
   async remove(key) { return (await this._fetch(`/manuals/file/${encodeURIComponent(key)}`, { method: "DELETE" })).json(); },
 };
 window.RwManuals = RwManuals;
+
+/* ---------- the server sleeps when nobody uses it ----------
+ * Athena and the manuals share one Railway server, which stops after about 10
+ * quiet minutes so it costs next to nothing. Opening the tracker wakes it, and
+ * while someone is using the tracker it checks in every few minutes to keep it
+ * awake. Closed, in the background, or untouched for 30 minutes: no check-ins. */
+const AthServer = {
+  FRESH_MS: 8 * 60000,    // answered this recently = still awake
+  PING_MS: 4 * 60000,     // check in this often while the tracker is in use
+  IDLE_MS: 30 * 60000,    // untouched this long = not in use
+  WAKE_MS: 45000,         // how long to wait for it to start
+  SLOW_MS: 1500,          // say "waking up" once it takes longer than this
+  waking: false,
+  _okAt: 0,
+  _triedAt: 0,
+  _usedAt: 0,
+  _on: false,
+  _p: null,
+
+  ok() { this._okAt = Date.now(); },
+  fresh() { return Date.now() - this._okAt < this.FRESH_MS; },
+
+  /** Resolves once the server is awake (true), or can't be reached (false). Instant if it answered lately. */
+  ready() { return this.fresh() || !RwManuals.base() ? Promise.resolve(true) : this._wake(); },
+
+  _wake() {
+    if (!this._p) this._p = this._knock().finally(() => { this._p = null; });
+    return this._p;
+  },
+  async _get(opts, ms) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), ms);
+    try { return await fetch(RwManuals.base() + "/health", { cache: "no-store", signal: ac.signal, ...opts }); }
+    finally { clearTimeout(t); }
+  },
+  async _knock() {
+    this._triedAt = Date.now();
+    const until = Date.now() + this.WAKE_MS;
+    const slow = setTimeout(() => this._say(true), this.SLOW_MS);
+    try {
+      while (Date.now() < until && navigator.onLine !== false) {
+        try {
+          const r = await this._get({}, Math.max(1000, until - Date.now()));
+          if (r.ok) { this.ok(); return true; }
+        } catch (e) {
+          // While it starts, Railway may answer with an error page this page isn't allowed to read, which
+          // looks just like having no connection. A blind request tells the two apart: it only fails offline.
+          if (e.name === "AbortError") return false;
+          try { await this._get({ mode: "no-cors" }, 8000); } catch (_) { return false; }
+        }
+        await new Promise(r => setTimeout(r, 1500));
+      }
+      return false;
+    } finally {
+      clearTimeout(slow);
+      this._say(false);
+    }
+  },
+  _say(on) {
+    if (this.waking === on) return;
+    this.waking = on;
+    try { Athena._setState(Athena._state); } catch (_) {}
+    try { PageViewer._waitMsg(); } catch (_) {}
+  },
+
+  /** Check in, if the tracker is in use and it's time to. */
+  _tick() {
+    const now = Date.now();
+    if (!this._on || document.hidden || now - this._usedAt > this.IDLE_MS) return;
+    if (now - this._okAt < this.PING_MS || now - this._triedAt < 60000) return;
+    this._wake();
+  },
+  start() {
+    if (!RwManuals.base()) return;
+    this._on = true;
+    this._usedAt = Date.now();
+    if (!this._hooked) {
+      this._hooked = true;
+      const used = () => { this._usedAt = Date.now(); this._tick(); };
+      for (const ev of ["pointerdown", "keydown", "wheel", "scroll"]) window.addEventListener(ev, used, { capture: true, passive: true });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) used(); });
+      setInterval(() => this._tick(), 30000);
+    }
+    this._tick();
+  },
+  stop() { this._on = false; },
+};
+window.AthServer = AthServer;
 
 /* ---------- loading the index on any device ---------- */
 
@@ -3589,6 +3681,7 @@ const PageViewer = {
     root.hidden = true;
     document.body.classList.remove("pv-on");
     this._seq++;
+    this._loadingPage = false;
     this.el(".pv-img").removeAttribute("src");
     this.el(".pv-msg").textContent = "";
     this.el(".pv-marks").innerHTML = "";
@@ -3633,13 +3726,15 @@ const PageViewer = {
     this._chrome();
     const msg = this.el(".pv-msg");
     const img = this.el(".pv-img");
-    msg.textContent = `Loading page ${this.page}…`;
+    this._loadingPage = true;
+    this._waitMsg();
     this.el(".pv-marks").innerHTML = "";
     this._showNote();
     if (this._onMark()) this._findMarks();
     try {
       const blob = await RwManuals.pageBlob(this.key, this.page, { w: this._width() });
       if (seq !== this._seq) return;
+      this._loadingPage = false;
       const url = URL.createObjectURL(blob);
       img.onload = () => { if (seq === this._seq) { msg.textContent = ""; this._drawMarks(); } };
       img.src = url;
@@ -3653,11 +3748,18 @@ const PageViewer = {
       if (!this.pages || this.page < this.pages) RwManuals.pageBlob(this.key, this.page + 1, { w: this._width() }).catch(() => {});
     } catch (e) {
       if (seq !== this._seq) return;
+      this._loadingPage = false;
       img.removeAttribute("src");
       const why = e.offline ? "You're offline, and this page hasn't been opened on this device before."
         : `Couldn't open page ${this.page}: ${e.message || e}.`;
       msg.innerHTML = `${msEscapeHtml(why)}<br><button type="button" data-pv="retry">Try again</button>`;
     }
+  },
+
+  /** What to say while a page is on its way. */
+  _waitMsg() {
+    if (!this._loadingPage) return;
+    this.el(".pv-msg").textContent = AthServer.waking ? "Waking up the manuals… this takes about 15 seconds." : `Loading page ${this.page}…`;
   },
 
   /** Athena's answer along the bottom, on the page she opened. */
@@ -3950,6 +4052,7 @@ const Athena = {
   /** Say so up front if the server is down or its Claude key isn't set. */
   async _checkServer() {
     try {
+      await AthServer.ready();
       const r = await fetch(ATHENA_URL.replace(/\/$/, "") + "/health", { cache: "no-store" });
       const j = await r.json();
       this._natural = j.voice ? { max: Number(j.voiceMax) || 400 } : null;
@@ -4267,11 +4370,12 @@ const Athena = {
   _setState(s) {
     const el = document.getElementById("athena");
     if (!el) return;
+    this._state = s;
     el.dataset.state = s || (this.busy ? "busy" : "");
     const mic = document.getElementById("ath-mic");
     if (mic) mic.setAttribute("aria-label", this._listening ? "Stop listening" : "Talk to Athena");
     const st = document.getElementById("ath-status");
-    if (st) st.textContent = s === "listening" ? "Listening…" : s === "speaking" ? "Speaking — tap 🎤 to interrupt" : (this.busy ? "Working…" : "");
+    if (st) st.textContent = s === "listening" ? "Listening…" : s === "speaking" ? "Speaking — tap 🎤 to interrupt" : AthServer.waking ? "Waking Athena up…" : (this.busy ? "Working…" : "");
   },
 
   send() {
@@ -4333,6 +4437,7 @@ const Athena = {
     try {
       const user = auth.currentUser;
       if (!user) return null;
+      await AthServer.ready();
       const r = await fetch(ATHENA_URL.replace(/\/$/, "") + "/usage", { headers: { authorization: "Bearer " + await user.getIdToken() }, cache: "no-store" });
       if (!r.ok) return null;
       this._spend = await r.json();
@@ -4608,17 +4713,19 @@ const Athena = {
     const user = auth.currentUser;
     if (!user) throw new Error("Sign in again to use Athena.");
     const token = await user.getIdToken(retried);
-    this._abort = new AbortController();
+    const signal = (this._abort = new AbortController()).signal;
     let res;
     try {
+      await Promise.race([AthServer.ready(), new Promise(r => signal.addEventListener("abort", r, { once: true }))]);
       res = await fetch(ATHENA_URL.replace(/\/$/, "") + "/ask", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: "Bearer " + token },
         body: JSON.stringify({ messages: this.messages, container: this.container || undefined }),
-        signal: this._abort.signal,
+        signal,
       });
     } catch (e) {
       if (e.name === "AbortError") throw e;
+      AthServer._okAt = 0;
       throw new Error("Couldn't reach Athena. Check your connection and try again.");
     }
     if (!res.ok) {
@@ -4651,6 +4758,7 @@ const Athena = {
       if (done) break;
     }
     if (!message) throw new Error("Lost the connection to Athena — try again.");
+    AthServer.ok();
     return message;
   },
 
@@ -4913,6 +5021,7 @@ const App = {
 
   /* Called by Auth.enterApp after user is authenticated. */
   start() {
+    try { AthServer.start(); } catch (_) {}
     // For the dashboard warning (supervisors and admins): how much of the month's limit Athena has used.
     try { Athena._loadSpend(); } catch (_) {}
     if (!this._visHooked) {
@@ -4928,6 +5037,7 @@ const App = {
   stop() {
     this._unsub.forEach(u => { try { u(); } catch(_){} });
     this._unsub = [];
+    try { AthServer.stop(); } catch (_) {}
     this._started = false;
     this._firstHistoryLoad = true;
     try { Athena._spend = null; Athena._spendAt = 0; Athena._spendWarned = false; Athena._renderSpend(); } catch (_) {}

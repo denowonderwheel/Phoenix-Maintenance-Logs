@@ -40,6 +40,11 @@
  *                            together, same month as the spending limit), the phone's own voice takes over; 0 = no limit
  *   ATHENA_VOICE_USD_PER_1K  default 0.05 — for the estimate on the spending card only
  *   DAILY_CLIPS_PER_USER     default 300 spoken replies
+ *
+ * Keeping the Railway bill low:
+ *   ATHENA_MANUALS_KEEP_MIN  default 30 — minutes a manual stays open in memory after it was last used
+ *   The service has Railway's Serverless setting on: it stops when nothing is using it and starts again on
+ *   the next request. The tracker checks in with GET /health while someone is using it, which keeps this awake.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -1057,14 +1062,28 @@ const AREAS: Record<string, number[]> = {
   "top-left": [0, 0, 0.55, 0.55], "top-right": [0.45, 0, 1, 0.55], "bottom-left": [0, 0.45, 0.55, 1], "bottom-right": [0.45, 0.45, 1, 1],
 };
 
-/** Open PDFs, the most recently used kept (each one is the whole file in memory). */
+/** Open PDFs, the most recently used kept (each one is the whole file in memory) until they've gone unused for a while. */
+const KEEP_MIN = Math.max(1, numEnv("ATHENA_MANUALS_KEEP_MIN", 30));
+type OpenPdf = { at: number; p: Promise<any>; busy: number; closing: boolean };
 const docCache = {
   max: 2,
-  open: new Map<string, { at: number; p: Promise<any> }>(),
-  get(project: string, key: string): Promise<any> {
+  open: new Map<string, OpenPdf>(),
+  /** Run fn with the PDF open; it stays open at least until fn is done. */
+  async use<T>(project: string, key: string, fn: (pdf: any) => Promise<T>): Promise<T> {
+    const e = this.get(project, key);
+    e.busy++;
+    try { return await fn(await e.p); }
+    finally {
+      e.busy--;
+      e.at = Date.now();
+      if (e.closing && !e.busy) this.close(e);
+      this.trim();
+    }
+  },
+  get(project: string, key: string): OpenPdf {
     const id = project + "/" + key;
     const hit = this.open.get(id);
-    if (hit) { hit.at = Date.now(); return hit.p; }
+    if (hit) { hit.at = Date.now(); return hit; }
     const p = (async () => {
       let data: Uint8Array;
       try {
@@ -1075,21 +1094,40 @@ const docCache = {
       }
       return await pdfjs.getDocument({ data, ...PDF_OPTS }).promise;
     })();
-    p.catch(() => this.open.delete(id));
-    this.open.set(id, { at: Date.now(), p });
-    while (this.open.size > this.max) {
-      const oldest = [...this.open.entries()].sort((a, b) => a[1].at - b[1].at)[0];
-      this.forget(oldest[0]);
-    }
-    return p;
+    const e: OpenPdf = { at: Date.now(), p, busy: 0, closing: false };
+    p.catch(() => { if (this.open.get(id) === e) this.open.delete(id); });
+    this.open.set(id, e);
+    this.trim(id);
+    return e;
+  },
+  /** Close the longest unused PDFs beyond the limit, but never one in use. */
+  trim(keep = "") {
+    const idle = [...this.open.entries()].filter(([id, e]) => !e.busy && id !== keep).sort((a, b) => a[1].at - b[1].at);
+    while (this.open.size > this.max && idle.length) this.forget(idle.shift()![0]);
   },
   forget(id: string) {
     const e = this.open.get(id);
     if (!e) return;
     this.open.delete(id);
-    e.p.then(d => d.destroy()).catch(() => {});
+    if (e.busy) { e.closing = true; return; }   // closed once the page being drawn is done
+    return this.close(e);
+  },
+  // The loading task is what frees the file; the document itself has no destroy() in this version of pdf.js.
+  close(e: OpenPdf) {
+    return e.p.then(d => d.loadingTask.destroy(), () => {}).catch(err => console.error("manuals: couldn't close a PDF:", s3err(err)));
+  },
+  /** Close the PDFs nobody has used for a while, and give the memory back. */
+  async sweep() {
+    const old = [...this.open.entries()].filter(([, e]) => !e.busy && Date.now() - e.at > KEEP_MIN * 60000).map(([id]) => id);
+    if (!old.length) return;
+    const before = process.memoryUsage().rss;
+    await Promise.all(old.map(id => this.forget(id)));
+    if (!this.open.size) imageCache.clear();
+    Bun.gc(true);
+    console.log(`manuals: closed ${old.length} unused PDF${old.length === 1 ? "" : "s"} · memory ${Math.round(before / MB)} → ${Math.round(process.memoryUsage().rss / MB)} MB`);
   },
 };
+setInterval(() => { docCache.sweep().catch(e => console.error("manuals: sweep:", s3err(e))); }, Math.min(60000, KEEP_MIN * 30000));
 
 /** Recently drawn images, up to about 64 MB. */
 const imageCache = {
@@ -1101,6 +1139,7 @@ const imageCache = {
     this.bytes += v.length;
     for (const [old, b] of this.map) { if (this.bytes <= 64 * MB) break; this.map.delete(old); this.bytes -= b.length; }
   },
+  clear() { this.map.clear(); this.bytes = 0; },
 };
 
 let drawing = 0;
@@ -1322,8 +1361,7 @@ async function findWords(req: Request, url: URL, who: Who, key: string, n: numbe
   const ck = `${who.project}/${key}/${n}/${JSON.stringify(phrases)}`;
   let out = findCache.get(ck);
   if (!out) {
-    out = await drawSlot(async () => {
-      const pdf = await docCache.get(who.project, key);
+    out = await drawSlot(() => docCache.use(who.project, key, async pdf => {
       if (n < 1 || n > pdf.numPages) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${pdf.numPages} pages.`);
       const page = await pdf.getPage(n);
       try {
@@ -1341,7 +1379,7 @@ async function findWords(req: Request, url: URL, who: Who, key: string, n: numbe
       } finally {
         page.cleanup();
       }
-    });
+    }));
     findCache.set(ck, out);
     if (findCache.size > 300) findCache.delete(findCache.keys().next().value!);
   }
@@ -1370,11 +1408,10 @@ async function pageImage(req: Request, url: URL, who: Who, key: string, n: numbe
   let jpeg = imageCache.get(ck);
   if (!jpeg) {
     countPage(who);
-    jpeg = await drawSlot(async () => {
-      const pdf = await docCache.get(who.project, key);
+    jpeg = await drawSlot(() => docCache.use(who.project, key, async pdf => {
       if (n < 1 || n > pdf.numPages) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${pdf.numPages} pages.`);
       return (await renderPage(pdf, n, { w: w || undefined, max: max || undefined, area })).jpeg;
-    });
+    }));
     imageCache.put(ck, jpeg);
   }
   return new Response(jpeg, { headers: { ...cors(req), "content-type": "image/jpeg", "cache-control": "private, max-age=2592000, immutable" } });
@@ -1464,5 +1501,5 @@ Bun.serve({
 // A fingerprint of this file, to check that what runs on Railway is what's in the repo (sha1sum athena.ts).
 let CODE = "";
 try { CODE = new Bun.CryptoHasher("sha1").update(new Uint8Array(await Bun.file(import.meta.path).arrayBuffer())).digest("hex").slice(0, 12); } catch { /* not essential */ }
-console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · code ${CODE || "?"}`);
+console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · manuals kept ${KEEP_MIN} min · code ${CODE || "?"}`);
 resumeIndexing();
