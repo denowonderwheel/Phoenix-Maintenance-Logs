@@ -1933,7 +1933,7 @@
         <h2>9. Reference &amp; manuals</h2>
         <ul>
           <li>Blue § numbers (like <b>4.2.2</b>) open the Vekoma manual at the right page.</li>
-          <li>Manual pages open in the tracker's <b>page viewer</b>: swipe or tap ‹ › for the next page, 🔍 to zoom, <b>PDF</b> for the whole file (best on a computer). Pages you've opened before also open offline.</li>
+          <li>Manual pages open in the tracker's <b>page viewer</b>: swipe or tap ‹ › for the next page, 🔍 to zoom, <b>PDF</b> to open just this page as a PDF (sharp when you zoom in, and you can save or share it), <b>All</b> for the whole manual (best on a computer). Pages you've opened before also open offline.</li>
           <li>The PDFs are stored on Railway, next to Athena. Admins upload them in Reference (<b>Upload PDF…</b> → Save); the server reads the pages by itself and they're searchable a few minutes later. <b>Reference → Manuals on Railway</b> shows each PDF's status and moves any still in Firebase over with one button.</li>
           <li>The <b>technician roster</b> is who appears in the signature picker — a technician doesn't need a login to be on it.</li>
         </ul>
@@ -3405,6 +3405,8 @@ const RwManuals = {
 
   /** A link to the whole PDF, valid for an hour: { url, name, size }. */
   async fileLink(key) { return (await this._fetch(`/manuals/file/${encodeURIComponent(key)}`)).json(); },
+  /** A 1-hour link to one page as its own PDF (the server cuts it the first time). */
+  async pageFileLink(key, page) { return (await this._fetch(`/manuals/pagefile/${encodeURIComponent(key)}/${page}`)).json(); },
 
   /** Upload a PDF; onProgress(0..100). Resolves to { key, file }. */
   async upload(file, onProgress) {
@@ -3852,6 +3854,19 @@ const PageViewer = {
     this.load();
   },
 
+  /** The page on screen as its own small PDF, in the phone's PDF viewer (sharp at any zoom; can be saved or shared). */
+  async openPageFile() {
+    const w = window.open("", "_blank");
+    try {
+      const j = await RwManuals.pageFileLink(this.key, this.page);
+      if (w) w.location.href = j.url;
+      else location.href = j.url;
+    } catch (e) {
+      if (w) w.close();
+      alert(e.offline ? "You're offline. Opening a page as a PDF needs a connection." : "Couldn't open this page as a PDF: " + (e.message || e));
+    }
+  },
+
   async openFile() {
     const f = RwManuals.files && RwManuals.files[this.key];
     const narrow = window.matchMedia && window.matchMedia("(max-width: 820px)").matches;
@@ -3879,7 +3894,8 @@ const PageViewer = {
       else if (a === "prev") this.go(this.page - 1);
       else if (a === "next") this.go(this.page + 1);
       else if (a === "zoom") { this.zoom = !this.zoom; this.zoomBy = 2.5; this._applyZoom(); this.load(); }
-      else if (a === "file") this.openFile();
+      else if (a === "file") this.openPageFile();
+      else if (a === "fileall") this.openFile();
       else if (a === "retry") this.load();
     });
     this.el(".pv-num").addEventListener("change", (e) => this.go(e.target.value));
@@ -10129,7 +10145,8 @@ document.addEventListener("DOMContentLoaded", () => {
     <button type="button" data-pv="close" aria-label="Close">✕</button>
     <div class="pv-title"><div class="pv-doc"></div><div class="pv-pg"></div></div>
     <button type="button" data-pv="zoom" aria-label="Zoom in or out">🔍</button>
-    <button type="button" data-pv="file" title="Open the whole PDF (best on a computer)">PDF</button>
+    <button type="button" data-pv="file" title="Open this page as a PDF">PDF</button>
+    <button type="button" data-pv="fileall" title="Open the whole manual as a PDF (best on a computer)">All</button>
   </div>
   <div class="pv-body"><div class="pv-page"><img class="pv-img" alt=""><div class="pv-marks"></div></div></div>
   <div class="pv-msg" aria-live="polite"></div>

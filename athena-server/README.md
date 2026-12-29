@@ -33,7 +33,7 @@ Endpoints (all need the tracker's Firebase sign-in; changes need an admin):
 `GET /manuals` (list), `POST /manuals/upload?name=`, `POST /manuals/import` (from Firebase Storage),
 `GET /manuals/text/<key>` (page text), `GET /manuals/page/<key>/<n>?w=|max=&area=` (page picture),
 `GET /manuals/find/<key>/<n>?q=…&q=…` (where up to 6 passages are on a page, as boxes 0–1 of the page),
-`GET /manuals/file/<key>` (1-hour link to the whole PDF), `POST /manuals/reindex/<key>`,
+`GET /manuals/file/<key>` (1-hour link to the whole PDF), `GET /manuals/pagefile/<key>/<n>` (1-hour link to page n alone as a PDF: cut the first time it's asked for and kept in the bucket at `<project>/pages/<key>/`; the viewer's **PDF** button), `POST /manuals/reindex/<key>`,
 `DELETE /manuals/file/<key>`.
 
 ## Spending and the monthly limit

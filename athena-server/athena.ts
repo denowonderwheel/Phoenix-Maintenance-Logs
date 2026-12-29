@@ -52,6 +52,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { S3Client } from "bun";
 import { createCanvas } from "@napi-rs/canvas";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
+import { PDFDocument } from "pdf-lib";
 
 const env = (k: string, d = "") => (Bun.env[k] ?? "").trim() || d;
 const MODEL = env("ATHENA_MODEL", "claude-opus-5-5");
@@ -736,6 +737,7 @@ async function ask(req: Request): Promise<Response> {
      <project>/manifest.json               every file: name, size, index status
      <project>/files/<key>.pdf             the PDF
      <project>/text/<key>-<ver>.json.gz    [{ p, t, h, pic }] — one entry per page
+     <project>/pages/<key>/<name>-page-<n>.pdf   one page as its own PDF, cut the first time someone asks
    A file's key never changes, and a replaced PDF gets a new key, so page
    images and text can be cached for good. */
 
@@ -945,7 +947,9 @@ async function removeFile(key: string, who: Who) {
   if (!old) throw new HttpError(404, "nofile", "That file isn't in the manuals storage.");
   await storage().delete(pdfPath(who.project, key)).catch(() => {});
   if (old.ver) await storage().delete(textPath(who.project, key, old.ver)).catch(() => {});
+  await removePagePdfs(who.project, key).catch(e => console.error("manuals: couldn't delete cut pages:", s3err(e)));
   docCache.forget(who.project + "/" + key);
+  pageCutter.forget(who.project + "/" + key);
   console.log(`manuals: ${who.project} deleted ${key} ${old.name} by ${who.uid}`);
   return { deleted: key };
 }
@@ -1475,6 +1479,101 @@ async function fileLink(who: Who, key: string) {
   return { name: f.name, size: f.size, url: storage().file(pdfPath(who.project, key)).presign({ expiresIn: 3600, method: "GET" }) };
 }
 
+/* ---------- one page as its own PDF, so a phone can open, save or share just that page ---------- */
+
+const pagePdfDir = (project: string, key: string) => `${project}/pages/${key}/`;
+
+/** The PDF read for cutting pages: one at a time (it's the whole file in memory), closed after 5 quiet minutes. */
+const pageCutter = {
+  id: "",
+  p: null as Promise<PDFDocument> | null,
+  at: 0,
+  busy: 0,
+  timer: null as ReturnType<typeof setInterval> | null,
+  async use<T>(project: string, key: string, fn: (doc: PDFDocument) => Promise<T>): Promise<T> {
+    const id = project + "/" + key;
+    if (this.id !== id || !this.p) {
+      this.id = id;
+      this.p = (async () => {
+        let data: Uint8Array;
+        try {
+          data = new Uint8Array(await storage().file(pdfPath(project, key)).arrayBuffer());
+        } catch (e) {
+          if (isMissing(e)) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
+          throw e;
+        }
+        return await PDFDocument.load(data, { ignoreEncryption: true, updateMetadata: false });
+      })();
+      this.p.catch(() => { if (this.id === id) { this.id = ""; this.p = null; } });
+    }
+    const p = this.p;
+    this.busy++;
+    try { return await fn(await p); }
+    finally {
+      this.busy--;
+      this.at = Date.now();
+      if (!this.timer) this.timer = setInterval(() => this.sweep(), 60000);
+    }
+  },
+  forget(id: string) { if (this.id === id && !this.busy) { this.id = ""; this.p = null; } },
+  sweep() {
+    if (this.busy || !this.p || Date.now() - this.at < 5 * 60000) return;
+    this.id = ""; this.p = null;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    Bun.gc(true);
+    console.log(`manuals: closed the PDF used for page downloads · memory ${Math.round(process.memoryUsage().rss / MB)} MB`);
+  },
+};
+
+let cutting: Promise<unknown> = Promise.resolve();
+/** Cut pages one at a time, so two big manuals are never in memory for this at once. */
+function cutSlot<T>(fn: () => Promise<T>): Promise<T> {
+  const run = cutting.then(fn, fn);
+  cutting = run.catch(() => {});
+  return run;
+}
+
+/** A short-lived link to page n alone, as a PDF. Cut and kept in the bucket the first time it's asked for. */
+async function pageFileLink(who: Who, key: string, n: number) {
+  const f = (await readManifest(who.project)).files[key];
+  if (!f) throw new HttpError(404, "nofile", "That PDF isn't in the manuals storage any more.");
+  if (f.pages && n > f.pages) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${f.pages} pages.`);
+  const base = String(f.name || "manual").replace(/\.pdf$/i, "").replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "manual";
+  const name = `${base}-page-${n}.pdf`;
+  const path = pagePdfDir(who.project, key) + name;
+  const listed: any = await storage().list({ prefix: path, maxKeys: 1 });
+  const hit = (listed?.contents || []).find((o: any) => o.key === path);
+  let size = Number(hit?.size) || 0;
+  if (!hit) {
+    const t0 = Date.now();
+    const bytes = await cutSlot(() => pageCutter.use(who.project, key, async src => {
+      const total = src.getPageCount();
+      if (n > total) throw new HttpError(404, "nopage", `There's no page ${n} — the document has ${total} pages.`);
+      const out = await PDFDocument.create({ updateMetadata: false });
+      const [pg] = await out.copyPages(src, [n - 1]);
+      out.addPage(pg);
+      out.setTitle(`${f.name.replace(/\.pdf$/i, "")} — page ${n}`);
+      return await out.save({ useObjectStreams: true });
+    }));
+    await storage().write(path, bytes, { type: "application/pdf" });
+    size = bytes.length;
+    console.log(`manuals: ${who.project} cut page ${n} of ${key} (${Math.round(size / 1024)} KB, ${Date.now() - t0} ms)`);
+  }
+  return { name, size, page: n, url: storage().file(path).presign({ expiresIn: 3600, method: "GET" }) };
+}
+
+/** Delete every page cut from a file (when the file itself is deleted). */
+async function removePagePdfs(project: string, key: string) {
+  const prefix = pagePdfDir(project, key);
+  for (let round = 0; round < 50; round++) {
+    const r: any = await storage().list({ prefix, maxKeys: 1000 });
+    const keys = (r?.contents || []).map((o: any) => o.key).filter(Boolean);
+    if (!keys.length) return;
+    await Promise.all(keys.map((k: string) => storage().delete(k).catch(() => {})));
+    if (!r?.isTruncated) return;
+  }
+}
+
 async function manuals(req: Request, url: URL): Promise<Response> {
   checkOrigin(req);
   const who = await whoIs(req);
@@ -1502,6 +1601,12 @@ async function manuals(req: Request, url: URL): Promise<Response> {
     return json(req, 200, { queued: key });
   }
   if (m === "GET" && parts[1] === "text" && parts.length === 3) { keyOk(); return await pageText(req, who, key); }
+  if (m === "GET" && parts[1] === "pagefile" && parts.length === 4) {
+    keyOk();
+    const n = Number(parts[3]);
+    if (!Number.isInteger(n) || n < 1) throw new HttpError(404, "nopage", "No such page.");
+    return json(req, 200, await pageFileLink(who, key, n));
+  }
   if (m === "GET" && parts[1] === "page" && parts.length === 4) {
     keyOk();
     const n = Number(parts[3]);
