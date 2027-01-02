@@ -18,7 +18,7 @@
  *   ANTHROPIC_API_KEY        required for /ask — from the Claude Console (console.anthropic.com)
  *   S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_REGION
  *                            the manuals bucket (reference variables to the Railway bucket)
- *   ATHENA_MODEL             default claude-opus-5-5
+ *   ATHENA_MODEL             default claude-opus-5-6
  *   ATHENA_EFFORT            default medium (low | medium | high | xhigh | max)
  *   FIREBASE_PROJECTS        default phoenix-maintenance-logs,vekoma-demo
  *   ALLOWED_ORIGINS          default https://denowonderwheel.github.io
@@ -55,7 +55,7 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { PDFDocument } from "pdf-lib";
 
 const env = (k: string, d = "") => (Bun.env[k] ?? "").trim() || d;
-const MODEL = env("ATHENA_MODEL", "claude-opus-5-5");
+const MODEL = env("ATHENA_MODEL", "claude-opus-5-6");
 const EFFORT = env("ATHENA_EFFORT", "medium");
 // Keeping the instructions ready. Athena's tools and system prompt (about 10,000 tokens with the
 // web tools) are the same for every question and every person. Marked on their own, Claude stores
@@ -256,10 +256,12 @@ async function whoIs(req: Request): Promise<Who> {
 // US$ per million tokens: [input, output, cache read]. Cache writes cost 1.25× input (5 minutes)
 // or 2× input (1 hour). Rates from the Claude pricing page, December 2026.
 const PRICES: Record<string, [number, number, number]> = {
+  "claude-opus-5-6": [4, 20, 0.2],
   "claude-opus-5-5": [4, 20, 0.2],
   "claude-opus-5": [5, 25, 0.5],
   "claude-opus-4-8": [5, 25, 0.5],
   "claude-opus-4-7": [5, 25, 0.5],
+  "claude-sonnet-5-6": [2, 10, 0.1],
   "claude-sonnet-5-5": [2, 10, 0.1],
   "claude-sonnet-5": [2, 10, 0.2],
   "claude-haiku-5-5": [0.1, 0.5, 0.01],
@@ -465,6 +467,69 @@ function stopsView(l: Ledger, who: Who, prev: Ledger | null) {
 }
 
 /** The month so far, for a supervisor or admin: totals for all trackers, people for theirs only. */
+/* ---------------- a newer model: a note for admins, never a switch ----------------
+   Athena stays on MODEL until someone changes it. At most once a day, while she is awake anyway, she asks
+   Anthropic for its list of models (free: no tokens) and remembers whether a newer one of the same family exists. */
+
+type NewerModel = { id: string; name: string };
+type ModelCheck = { at: number; model: string; newer: NewerModel | null };
+const MODEL_CHECK_PATH = "_athena/model-check.json";
+const MODEL_CHECK_EVERY = 24 * 3600 * 1000;
+let modelCheck: ModelCheck | null = null;
+let modelChecking: Promise<void> | null = null;
+
+/** "claude-opus-5-6" → ["opus", [5, 6]]; a date on the end (…-20260401) isn't part of the version. */
+function modelVersion(id: string): [string, number[]] | null {
+  const m = /^claude-([a-z]+)-(\d+(?:-\d+)*)$/.exec(String(id || ""));
+  if (!m) return null;
+  const nums = m[2].split("-").filter(x => x.length <= 2).map(Number);
+  return nums.length ? [m[1], nums] : null;
+}
+function versionAfter(a: number[], b: number[]) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? -1, y = b[i] ?? -1;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+/** The newest model of MODEL's family that is newer than MODEL, from Anthropic's list. */
+function newestAfter(list: { id: string; display_name?: string }[]): NewerModel | null {
+  const mine = modelVersion(MODEL);
+  if (!mine) return null;
+  let best: { v: number[]; id: string; name: string } | null = null;
+  for (const x of list) {
+    const v = modelVersion(x.id);
+    if (!v || v[0] !== mine[0] || !versionAfter(v[1], mine[1])) continue;
+    if (!best || versionAfter(v[1], best.v)) best = { v: v[1], id: x.id, name: String(x.display_name || x.id).slice(0, 60) };
+  }
+  return best ? { id: best.id, name: best.name } : null;
+}
+async function checkNewerModel() {
+  if (S3 && !modelCheck) {
+    try { modelCheck = JSON.parse(await S3.file(MODEL_CHECK_PATH).text()); } catch { /* not checked yet */ }
+  }
+  if (modelCheck && modelCheck.model === MODEL && Date.now() - num(modelCheck.at) < MODEL_CHECK_EVERY) return;
+  const list: { id: string; display_name?: string }[] = [];
+  for await (const x of client.models.list({ limit: 100 })) list.push({ id: x.id, display_name: x.display_name });
+  modelCheck = { at: Date.now(), model: MODEL, newer: newestAfter(list) };
+  console.log(`model check: on ${MODEL}` + (modelCheck.newer ? ` · newer: ${modelCheck.newer.id}` : " · nothing newer"));
+  if (S3) await S3.write(MODEL_CHECK_PATH, JSON.stringify(modelCheck), { type: "application/json" }).catch(e => console.error("model check: couldn't save:", s3err(e)));
+}
+/** Never in anyone's way: the check runs on the side, and a failure only means no note. */
+function newerModelSoon() {
+  if (!env("ANTHROPIC_API_KEY") || !modelVersion(MODEL)) return;
+  if (modelCheck && modelCheck.model === MODEL && Date.now() - num(modelCheck.at) < MODEL_CHECK_EVERY) return;
+  modelChecking ||= checkNewerModel().catch(e => console.error("model check failed:", e?.message || e)).finally(() => { modelChecking = null; });
+}
+const modelName = (id: string) => {
+  const v = modelVersion(id);
+  return v ? `Claude ${v[0][0].toUpperCase()}${v[0].slice(1)} ${v[1].join(".")}` : id;
+};
+function modelView() {
+  const c = modelCheck && modelCheck.model === MODEL ? modelCheck : null;
+  return { id: MODEL, name: modelName(MODEL), newer: c?.newer || null };
+}
+
 function spendView(l: Ledger, who: Who, prev: Ledger | null) {
   const mine = l.projects[who.project] || { usd: 0, questions: 0 };
   return {
@@ -480,6 +545,7 @@ function spendView(l: Ledger, who: Who, prev: Ledger | null) {
     days: Object.entries(l.days).sort(([a], [b]) => a.localeCompare(b)).map(([day, t]) => ({ day, usd: t.usd, questions: t.questions })),
     previous: prev && prev.calls ? { start: prev.start, end: prev.end, usd: prev.usd, questions: prev.questions } : null,
     voice: voiceOn() || l.voice ? { on: voiceOn(), chars: num(l.voice?.chars), clips: num(l.voice?.clips), usd: num(l.voice?.usd), cap: VOICE_MONTH } : null,
+    ...(who.role === "admin" ? { model: modelView() } : {}),
   };
 }
 
@@ -520,6 +586,7 @@ async function spending(req: Request): Promise<Response> {
 }
 
 async function spendingFor(req: Request, who: Who): Promise<Response> {
+  newerModelSoon();
   const p = periodAt();
   const l = await getLedger(p);
   let prev: Ledger | null = null;
@@ -1651,3 +1718,4 @@ let CODE = "";
 try { CODE = new Bun.CryptoHasher("sha1").update(new Uint8Array(await Bun.file(import.meta.path).arrayBuffer())).digest("hex").slice(0, 12); } catch { /* not essential */ }
 console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · safety stop ${PERSON_DAY > 0 ? dollars(PERSON_DAY) + " a day per person" : "none"} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · manuals kept ${KEEP_MIN} min · code ${CODE || "?"}`);
 resumeIndexing();
+newerModelSoon();

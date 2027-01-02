@@ -137,7 +137,7 @@ Railway charges for memory by the minute, whether or not anyone is using Athena.
    `S3_SECRET_ACCESS_KEY=${{manuals.SECRET_ACCESS_KEY}}`, `S3_ENDPOINT=${{manuals.ENDPOINT}}`,
    `S3_REGION=${{manuals.REGION}}`. The log says `manuals: bucket reachable` when it works.
 
-Optional variables: `ATHENA_MODEL` (default `claude-opus-5-5`), `ATHENA_EFFORT` (default `medium`),
+Optional variables: `ATHENA_MODEL` (default `claude-opus-5-6`), `ATHENA_EFFORT` (default `medium`),
 `FIREBASE_PROJECTS`, `ALLOWED_ORIGINS`,
 `ATHENA_MONTHLY_CAP_USD` (default 100), `ATHENA_MONTH_START_DAY` (default 1),
 `ATHENA_ADD_MORE_USD` (default 25), `ATHENA_PERSON_DAY_USD` (default 15), `ATHENA_TIMEZONE`,

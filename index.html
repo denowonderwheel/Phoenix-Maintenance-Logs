@@ -978,6 +978,7 @@
   <section id="tab-dash" class="tab-panel active">
     <div id="dash-athena" class="dash-ath" role="status" hidden></div>
     <div id="dash-athena-stops" role="status"></div>
+    <div id="dash-athena-model" role="status"></div>
     <div class="grid cols-3">
       <div class="tile accent-navy">
         <div class="label">Latest cycle count</div>
@@ -4496,6 +4497,7 @@ const Athena = {
   _renderSpend() {
     this._renderDash();
     this._renderStops();
+    this._renderModel();
     const el = document.getElementById("ath-spend");
     if (!el) return;
     const s = this._spend;
@@ -4560,6 +4562,21 @@ const Athena = {
         + `<div class="dash-ath-btns">${this._canLift(x) ? this._liftButton(x, "ghost") : ""}<button type="button" class="ghost" onclick="Athena.open(); Athena.showSpend()">Details</button></div>`
         + `<button type="button" class="dash-ath-x" aria-label="Hide this alert" title="Hide this alert" data-id="${this._esc(x.id)}" onclick="Athena._hideStop(this.dataset.id)">✕</button></div>`;
     }).join("");
+  },
+  /** Dashboard, admins only: a newer model exists. Athena never switches by herself. */
+  _renderModel() {
+    const el = document.getElementById("dash-athena-model");
+    if (!el) return;
+    const m = Auth.isAdmin() && this._spend ? this._spend.model : null, n = m && m.newer;
+    let gone = "";
+    try { gone = localStorage.getItem("athena.modelHidden") || ""; } catch (_) {}
+    if (!n || !n.id || gone === n.id) { el.innerHTML = ""; return; }
+    el.innerHTML = `<div class="dash-ath"><div class="dash-ath-txt">🆕 <b>A newer model is available for Athena: ${this._esc(n.name || n.id)}.</b> She's still on ${this._esc(m.name || m.id)} and won't switch by herself: a new model needs a short check and a few test questions first.</div>`
+      + `<button type="button" class="dash-ath-x" aria-label="Hide this note" title="Hide until there's a newer one" data-id="${this._esc(n.id)}" onclick="Athena._hideModel(this.dataset.id)">✕</button></div>`;
+  },
+  _hideModel(id) {
+    try { localStorage.setItem("athena.modelHidden", id); } catch (_) {}
+    this._renderModel();
   },
   _hideStop(id) {
     try { localStorage.setItem("athena.stopsHidden", JSON.stringify([...this._hiddenStops(), id].slice(-30))); } catch (_) {}
@@ -4662,6 +4679,7 @@ const Athena = {
     if (s.previous) h += `<div class="ath-sp-h">Last month</div><div>${P ? sh(s.previous.usd) + " of the limit" : "~" + m(s.previous.usd)} · ${plural(s.previous.questions, "question")} <span class="ath-fine">(${day(s.previous.start)} – ${day(before(s.previous.end))})</span></div>`;
     h += `<div class="ath-fine">${P ? "Shares of this month's spending limit, estimated" : "An estimate"} from the amount of text Claude reports for each answer${P ? "" : ", at current prices"}. The exact bill is in the Claude Console (Usage and Cost).${Auth.isAdmin() ? ` To change the limit for good: Railway → athena → Variables → ATHENA_MONTHLY_CAP_USD. To show ${P ? "dollars" : "percentages"} instead: Reference → Athena.` : ""}</div>`;
     if (s.personDay) h += `<div class="ath-fine">Safety stop: if one person's questions reach ${P ? sh(s.personDay) + " of the limit" : m(s.personDay)} in a day, Athena pauses for that person until midnight, or until an admin lets them continue.</div>`;
+    if (s.model && Auth.isAdmin()) h += `<div class="ath-fine">Model: ${esc(s.model.name || s.model.id)}.${s.model.newer ? ` A newer one is available (${esc(s.model.newer.name || s.model.newer.id)}); she won't switch by herself.` : ""}</div>`;
     if (s.voice && (s.voice.on || s.voice.chars)) {
       const n = (x) => Number(x || 0).toLocaleString("en-US");
       const vp = s.voice.cap ? Math.min(100, s.voice.chars / s.voice.cap * 100) : 0;
@@ -4770,11 +4788,19 @@ const Athena = {
           answered = true;
           break;
         }
+        // A web lookup she started in this same step isn't back yet, and the next message may then hold results only:
+        // the answer waits for it, so a new question never has to travel with those results.
+        const got = new Set((msg.content || []).map(b => b.tool_use_id).filter(Boolean));
+        const waiting = (msg.content || []).some(b => (b.type === "server_tool_use" || b.type === "mcp_tool_use") && !got.has(b.id));
         const results = [];
         for (const c of calls) {
           if (c.name === "give_answer") {
             const a = this._validAnswer(c.input);
             if (!a) { results.push(this._invalid(c)); continue; }
+            if (waiting) {
+              results.push({ type: "tool_result", tool_use_id: c.id, is_error: true, content: "Not shown yet: the web lookup you started in the same step hasn't come back. Read its result, then call give_answer again." });
+              continue;
+            }
             this._showAnswer(body, a);
             answered = true;
             continue;
