@@ -10,15 +10,15 @@ Last updated: January 2, 2027
 - **One person, right away:** the link "Open the previous version", on the sign-in card and at the very bottom of
   every page, opens `previous/` (for the demo `demo/previous/`). Same database, same logins; a yellow
   bar on top leads back to the current version.
-- **Everyone:** put the old pages back from the tag `before-record-fixes`, commit and push:
-  `git checkout before-record-fixes -- index.html demo/index.html`
+- **Everyone:** put the old pages back from commit `df0297a`, the last one before the change, then commit and push:
+  `git checkout df0297a -- index.html demo/index.html`
   First look at the Dashboard of each phone and tablet: inspection changes listed there as "Not sent yet" or
   "Not saved" are only on that device, and only the current version can send them. The previous
   version's page says so too, as long as the current one is still there to open.
 - Nothing was converted, so both versions read the same records, also side by side. The previous version
   doesn't know **Mark fixed** or why a ride isn't marked as cleared any more: it doesn't show them, and drops
   them from an inspection that is saved again there.
-- `previous/index.html` and `demo/previous/index.html` are the tagged pages plus the yellow bar, without the
+- `previous/index.html` and `demo/previous/index.html` are the pages from that commit plus the yellow bar, without the
   "Reset to seed" button. With the next bigger change, replace them (and the date in the bar) with the
   version that was online until then, or take them out together with the two links.
 
