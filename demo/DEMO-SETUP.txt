@@ -34,11 +34,8 @@ FOR YOUR TESTER
 ---------------
 - The FIRST person to sign up automatically becomes the demo's admin —
   no invite code needed. So either let your tester sign up first (they
-  get the full admin experience: invite codes, roster, team management,
-  reset-to-seed), or claim admin yourself and hand them an invite code.
-- Suggest they hit Reference > Reset to seed (admin only, asks for their
-  password) to fill the demo with the 132 realistic grease entries so it
-  doesn't start empty.
+  get the full admin experience: invite codes, roster, team management),
+  or claim admin yourself and hand them an invite code.
 - Sign-up is gated after the first user, so strangers finding the URL
   can't get in without an invite code. Still, claim that first account
   promptly after the demo goes live.
