@@ -792,6 +792,7 @@
   .ath-dots i:nth-child(2) { animation-delay: 0.2s; } .ath-dots i:nth-child(3) { animation-delay: 0.4s; }
   @keyframes ath-dot { 0%,80%,100% { opacity: 0.25; } 40% { opacity: 1; } }
   .ath-answer { font-size: 15px; color: #1c1c1c; }
+  .ath-out { font-size: 12px; color: #5A3D00; background: var(--goldL); border-left: 3px solid #E9C46A; border-radius: 4px; padding: 4px 8px; margin-bottom: 6px; }
   .ath-flag { display: inline-block; font-size: 11px; font-weight: 700; color: #8a5a00; background: var(--goldL); border-radius: 999px; padding: 2px 8px; margin-bottom: 6px; }
   .ath-srcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .ath-src {
@@ -4976,6 +4977,7 @@ const Athena = {
     } : null;
     return {
       show,
+      outside: typeof x.outside === "string" ? x.outside.trim().slice(0, 300) : "",
       found: String(x.found || "yes"),
       answer: x.answer,
       spoken: x.spoken,
@@ -5033,7 +5035,10 @@ const Athena = {
     }
     const flag = a.found === "no" ? `<div class="ath-flag">Not found in the sources</div>`
       : a.found === "partly" ? `<div class="ath-flag">Partly answered — check the pages</div>` : "";
-    body.innerHTML = `${flag}<div class="ath-answer">${esc(a.answer).replace(/\n/g, "<br>")}</div>
+    // What isn't from the ride's documents is marked on every answer; web sources mark it even if she left the note empty.
+    const outside = a.outside || (sources.some(s => s.url && /^https?:\/\//i.test(s.url)) ? "includes information from the web" : "");
+    const out = outside ? `<div class="ath-out"><b>Not all from the ride's documents:</b> ${esc(outside)}</div>` : "";
+    body.innerHTML = `${flag}${out}<div class="ath-answer">${esc(a.answer).replace(/\n/g, "<br>")}</div>
       ${chips.length ? `<div class="ath-srcs">${chips.join("")}</div>` : ""}
       <div class="ath-actions"><button class="ath-replay" type="button">🔊 Say it again</button>${canShow ? `<button class="ath-showpg" type="button">📍 Show on the page</button>` : ""}</div>`;
     body.querySelector(".ath-replay").addEventListener("click", () => { this._unlockSpeech(); this.speak(a.spoken || a.answer); });

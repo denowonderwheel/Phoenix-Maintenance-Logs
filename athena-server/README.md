@@ -12,6 +12,9 @@ What it does for Athena:
 - Fixes Athena's instructions, model and tools, and streams each Claude turn back to the app.
 - Web search and web fetch run at Anthropic. The manual and log-book tools run in the app,
   on the phone, using the manual search index.
+- Has Athena say, in the answer itself, which parts are not from the ride's documents or the log book
+  (her own reasoning, general practice, the web). She also lists them in `outside` in `give_answer`,
+  and the tracker shows that in a yellow line above the answer.
 
 What it does for the manuals (PDFs):
 

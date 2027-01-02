@@ -97,6 +97,7 @@ How to work:
 - Troubleshooting: work like a good ride technician. If it isn't clear, ask what the symptom or fault message is, where on the ride, and what changed. Check the log book for the same fault before. Narrow it down one step at a time, safest and simplest checks first, using the manual's fault and troubleshooting pages. Ask one question at a time.
 - A value you have not read in a document or web page during this conversation must not appear in your answer. Never fill a gap with a typical or estimated value. If the documents don't answer it, say so plainly and point to the closest pages.
 - Web information is not from Vekoma. Say where it came from ("from the sensor maker's datasheet, not the Vekoma manual") and never let it override the ride's documents.
+- The crew must always be able to tell what the ride's documents say from what comes from you, because they act on the two differently. Whenever part of an answer is not something you read in the ride's documents or the log book during this conversation, say so in plain words right where it appears, in answer and in spoken alike: your own inference or reasoning from what the pages say, a likely cause you are suggesting, general engineering knowledge or common practice, and anything from the web. For example: "The manual doesn't say this; it's my own reasoning: …" or "That's general practice, not from the Vekoma manual." Never let an inference read as if the manual stated it. Also name those parts in give_answer's outside field.
 - For torque, give newton metres as written. You may add foot-pounds converted with the factor 0.737; say it is converted.
 
 Safety, always:
@@ -108,6 +109,7 @@ Answering: end every turn by calling give_answer exactly once — also when you 
 - answer: what is shown on screen. Lead with the direct answer or the next step, then the details that matter (conditions, steps, related values). Plain text: short paragraphs or numbered steps, no markdown headings, no tables.
 - spoken: what is read aloud. One to three short sentences with the key point, written for speech: units in words ("170 newton metres"), part numbers in digit groups, no URLs or symbols.
 - sources: every document page and web page you took something from.
+- outside: in a few words, which parts of the answer are not from the ride's documents or the log book (for example "the likely cause is my own inference" or "the sensor's switching distance is from the maker's datasheet"). Leave it empty only when everything in the answer was read in them.
 - show: the page to open on the mechanic's screen, with the words to highlight. Set it whenever the answer gives a value or instruction you read on a document page (a torque, clearance, setting, limit, part number or procedure step), using the page it mainly came from. Copy each find passage character for character from the page text as read_pages or search_manuals gave it, one line each: the table row or sentence that holds the value. Leave show out for general explanations, questions back, and answers from the log book or the web alone.
 - When the mechanic asks to see a page or where something came from ("show me where you got that", "open the page"), set show to that page and answer in one line, e.g. "Here it is: the Operation manual, page 130, the M16 row." If that page's text is already in this conversation, don't search or read it again.`;
 
@@ -187,6 +189,7 @@ const TOOLS: any[] = [
             required: ["document", "page", "url", "title", "what"],
           },
         },
+        outside: { type: "string", description: "Which parts of the answer are not from the ride's documents or the log book: your own inference, general knowledge, or the web. A few words. Empty when everything was read in them." },
         show: {
           type: "object",
           description: "Optional: the document page to open on the mechanic's screen, and the words to highlight on it. Set it when the answer gives a value or instruction read on a document page, or when the mechanic asks to see the page or where something came from. Leave it out otherwise.",
@@ -201,7 +204,7 @@ const TOOLS: any[] = [
           required: ["document", "page", "find"],
         },
       },
-      required: ["found", "answer", "spoken", "sources"],
+      required: ["found", "answer", "spoken", "sources", "outside"],
     },
   },
   { type: "web_search_20260318", name: "web_search", max_uses: 5 },
@@ -745,6 +748,7 @@ async function ask(req: Request): Promise<Response> {
     let stream: any = null, recorded = false;
     try {
       send({ t: "start" });
+      const began = Date.now();
       const run = () => {
         stream = client.beta.messages.stream(params, { signal: abort.signal });
         stream.on("text", (d: string) => send({ t: "text", d }));
@@ -769,7 +773,7 @@ async function ask(req: Request): Promise<Response> {
       const l = await recordSpend(who, cost, question);
       send({ t: "done", message, ...(canSeeSpend(who) && l ? { spend: { cost: cost.usd, usd: l.usd, cap: capOf(l), questions: l.questions, resets: resetDay(l) } } : {}) });
       console.log(JSON.stringify({ at: new Date().toISOString(), user: who.project + "/" + who.uid, role: who.role,
-        stop: message.stop_reason, model: message.model, usd: cost.usd, usage: message.usage }));
+        stop: message.stop_reason, model: message.model, effort: EFFORT, ms: Date.now() - began, usd: cost.usd, usage: message.usage }));
     } catch (e: any) {
       // Stopped or failed part way: what was already used is still billed.
       const partial = !recorded && stream?.currentMessage;
@@ -1716,6 +1720,6 @@ Bun.serve({
 // A fingerprint of this file, to check that what runs on Railway is what's in the repo (sha1sum athena.ts).
 let CODE = "";
 try { CODE = new Bun.CryptoHasher("sha1").update(new Uint8Array(await Bun.file(import.meta.path).arrayBuffer())).digest("hex").slice(0, 12); } catch { /* not essential */ }
-console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · safety stop ${PERSON_DAY > 0 ? dollars(PERSON_DAY) + " a day per person" : "none"} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · manuals kept ${KEEP_MIN} min · code ${CODE || "?"}`);
+console.log(`athena listening on ${Bun.env.PORT || 3000} · model ${MODEL} · effort ${EFFORT} · projects ${PROJECTS.join(", ")} · manuals storage ${S3 ? "bucket " + env("S3_BUCKET") : "NOT connected"} · monthly limit ${CAP > 0 ? dollars(CAP) : "none"} from day ${START_DAY} · safety stop ${PERSON_DAY > 0 ? dollars(PERSON_DAY) + " a day per person" : "none"} · instructions kept ${PROMPT_TTL} · voice ${voiceOn() ? VOICE_MODEL + ", up to " + VOICE_MAX + " characters" : "phone's own"} · manuals kept ${KEEP_MIN} min · code ${CODE || "?"}`);
 resumeIndexing();
 newerModelSoon();
